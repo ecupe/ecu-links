@@ -1,7 +1,7 @@
 // Offline shell for the installable app. Pages are network-first (fresh when online),
 // static assets are served from cache and refreshed in the background, and songs
 // and videos always stream from the network (they use range requests and are large).
-const CACHE = "ecu-links-v10";
+const CACHE = "ecu-links-v11";
 const SHELL = [
   "./",
   "index.html",
@@ -33,7 +33,11 @@ const SHELL = [
 ];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));
+  // "reload" skips the browser's HTTP cache (GitHub Pages keeps files for 10 minutes), so a new
+  // version never stores the previous release's CSS and JS.
+  event.waitUntil(caches.open(CACHE)
+    .then((cache) => cache.addAll(SHELL.map((url) => new Request(url, { cache: "reload" }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {
@@ -64,7 +68,8 @@ self.addEventListener("fetch", (event) => {
 
   event.respondWith(
     caches.match(request).then((hit) => {
-      const network = fetch(request).then((response) => {
+      // "no-cache" revalidates with the server (a cheap 304 when nothing changed).
+      const network = fetch(request, { cache: "no-cache" }).then((response) => {
         if (response.ok) caches.open(CACHE).then((cache) => cache.put(request, response.clone()));
         return response;
       }).catch(() => hit);

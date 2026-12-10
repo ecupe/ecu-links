@@ -503,6 +503,24 @@ class StudioBrowserTests(unittest.TestCase):
                 page.wait_for_function("""() => [...document.querySelectorAll('[data-reveal]')]
                     .every(e => e.classList.contains('is-in'))""", timeout=8000)
 
+    def test_offline_app_caches_current_files_and_opens_offline(self):
+        version = re.search(r'const CACHE = "([^"]+)"', (ROOT / "sw.js").read_text(encoding="utf-8")).group(1)
+        context = self.make_context(service_workers="allow")
+        page = context.new_page()
+        page.goto(self.url.replace("127.0.0.1", "localhost"))   # service workers need localhost or https
+        page.wait_for_function("navigator.serviceWorker && navigator.serviceWorker.controller", timeout=15000)
+        self.assertEqual(page.evaluate("caches.keys()"), [version])
+        cached = page.evaluate("""async () => {
+            const cache = await caches.open((await caches.keys())[0]);
+            const hit = await cache.match('assets/css/site.css');
+            return hit ? (await hit.text()).replace(/\\r/g, '').length : 0; }""")
+        self.assertEqual(cached, len((ROOT / "assets" / "css" / "site.css").read_text(encoding="utf-8")))
+        context.set_offline(True)
+        page.reload()
+        page.wait_for_function("document.documentElement.classList.contains('is-ready')")
+        self.assertEqual(page.locator("h1").count(), 1)
+        context.set_offline(False)
+
     def test_big_titles_never_split_a_word(self):
         """On narrow phones each word of the big titles stays on one line ("Amen / dano" was a bug).
         offsetTop ignores the rising animation, so the check does not depend on timing."""
