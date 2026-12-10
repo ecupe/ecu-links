@@ -129,7 +129,7 @@
     if (dado) return { tipo: dado, deducido: false };
     // Solo el nombre del repo: la URL del remoto siempre dice github.com y confundiría a "web".
     const repo = String((p.git && p.git.remoto) || "").replace(/\.git$/i, "").split(/[/:]/).pop();
-    const texto = `${p.id || ""} ${repo}`.toLowerCase();
+    const texto = `${p.id || ""} ${p.nombre || ""} ${repo}`.toLowerCase();
     let tipo = "otro";
     if (p.unity || /unity|unreal|godot|\bgame\b|juego/.test(texto)) tipo = "juego";
     else if (/plugin|addon|add-on|extension|extensi[oó]n|\bmod\b|-mod\b/.test(texto)) tipo = "plugin";
@@ -151,6 +151,8 @@
   /* ---------- pintar ---------- */
 
   let ultimo = null;            // { datos, actualizado }
+  let nombresProyecto = new Map();   // id -> nombre visible (el tablero puede mandar "nombre")
+  const np = (id) => nombresProyecto.get(id) || id;
   let filtroTipo = "todos";
 
   function avatar(id, nombres) {
@@ -203,7 +205,7 @@
   function tarjetaAgente(f) {
     const c = claseDe(f);
     const chips = [];
-    if (f.proyecto) chips.push(`<span class="hub-chip">${esc(f.proyecto)}</span>`);
+    if (f.proyecto) chips.push(`<span class="hub-chip">${esc(np(f.proyecto))}</span>`);
     if (f.rama) chips.push(`<span class="hub-chip rama">${esc(f.rama)}</span>`);
     const pend = cantidad(f.pendientes);
     if (pend) chips.push(`<span class="hub-chip">${plural(pend, "pendiente", "pendientes")}</span>`);
@@ -291,7 +293,7 @@
         const gasto = (p.gastoHoy != null || p.gasto7d != null)
           ? `<div class="hub-p-gasto"><span>Hoy <b>${esc(dinero(p.gastoHoy))}</b></span><span>7 días <b>${esc(dinero(p.gasto7d))}</b></span></div>` : "";
         html += `<article class="hub-proyecto" data-proyecto="${esc(p.id)}">
-          <div class="hub-p-top"><h3>${esc(p.id)}</h3><div class="hub-chips">${chips.join("")}</div></div>
+          <div class="hub-p-top"><h3>${esc(p.nombre || p.id)}</h3><div class="hub-chips">${chips.join("")}</div></div>
           <p class="hub-p-estado">${activos.length ? activos.map((f) => `<span class="c-${claseDe(f)}"><i class="hub-punto"></i>${esc(f.nombre)}</span>`).join("") : `<span class="hub-muted">Sin agentes trabajando acá</span>`}</p>
           ${gitHtml(p.git, nombres)}
           ${tareasHtml(p, nombres)}
@@ -308,7 +310,7 @@
     const items = [];
     for (const p of proyectos) {
       for (const t of lista(p.tareas)) {
-        if (t && t.texto && !t.hecho) items.push({ proyecto: p.id, texto: t.texto, agentes: lista(t.agentes) });
+        if (t && t.texto && !t.hecho) items.push({ proyecto: p.nombre || p.id, texto: t.texto, agentes: lista(t.agentes) });
       }
     }
     // Pendientes que cada agente informa por su cuenta (número o lista de textos).
@@ -317,7 +319,7 @@
       if (Array.isArray(pend) || (pend && Array.isArray(pend.value))) {
         for (const x of lista(pend)) {
           const texto = typeof x === "string" ? x : x && (x.texto || x.titulo);
-          if (texto && !items.some((i) => i.texto === texto)) items.push({ proyecto: f.proyecto || "", texto, agentes: [f.id] });
+          if (texto && !items.some((i) => i.texto === texto)) items.push({ proyecto: np(f.proyecto || ""), texto, agentes: [f.id] });
         }
       }
     }
@@ -331,7 +333,7 @@
   function pintarGasto(datos, proyectos, filas) {
     const g = datos.gasto || {};
     const porProyecto = proyectos.filter((p) => p.gasto7d != null || p.gastoHoy != null)
-      .map((p) => ({ id: p.id, hoy: num(p.gastoHoy), semana: num(p.gasto7d), hoyTxt: p.gastoHoy, semanaTxt: p.gasto7d }))
+      .map((p) => ({ id: p.nombre || p.id, hoy: num(p.gastoHoy), semana: num(p.gasto7d), hoyTxt: p.gastoHoy, semanaTxt: p.gasto7d }))
       .sort((a, b) => b.semana - a.semana);
     const max = Math.max(0.0001, ...porProyecto.map((p) => p.semana));
     const porAgente = filas.filter((f) => num(f.costoHoy) > 0).sort((a, b) => num(b.costoHoy) - num(a.costoHoy)).slice(0, 5);
@@ -381,6 +383,7 @@
     const datos = fila.datos && typeof fila.datos === "object" ? fila.datos : {};
     const filas = lista(datos.filas).filter((f) => f && (f.id || f.nombre));
     const proyectos = lista(datos.proyectos).filter((p) => p && p.id);
+    nombresProyecto = new Map(proyectos.filter((p) => p.nombre).map((p) => [p.id, String(p.nombre)]));
     pintarPortada(datos, filas);
     pintarMetricas(datos, filas);
     const activos = filas.filter((f) => !["espera", "otro"].includes(claseDe(f)))

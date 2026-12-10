@@ -52,7 +52,7 @@
         { "texto": "Menú de pausa", "hecho": true, "agentes": ["claude-lead"] }
       ],
       "gastoHoy": 1.75, "gasto7d": 14.6 },
-    { "id": "ARI3D", "diarios": 2, "unity": false,
+    { "id": "ARI3D", "nombre": "ARI 3D", "diarios": 2, "unity": false,
       "git": { "rama": "develop", "cambios": 0, "adelante": 0, "atras": 2, "remoto": "https://github.com/ecupe/ARI3D", "firma": "develop@9f8e7d6",
         "commits": { "value": [ { "hash": "9f8e7d6", "autor": "ecupe", "asunto": "Shader de agua con espuma", "hace": "hace 9 min", "agentes": ["gemini"] } ] },
         "ramas": [ { "nombre": "gemini/agua", "hash": "9f8e7d6", "asunto": "Shader de agua con espuma", "hace": "hace 9 min", "agente": "gemini", "actual": false } ] },

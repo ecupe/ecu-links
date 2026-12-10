@@ -125,6 +125,9 @@ class HubTests(unittest.TestCase):
         ari = page.locator(".hub-proyecto[data-proyecto=ARI3D]")
         self.assertEqual(ari.locator(".hub-git li").count(), 2)          # one agent branch + one commit
         self.assertIn("1/2 hechas", ari.locator(".hub-tareas h4").text_content())
+        self.assertEqual(ari.locator("h3").text_content(), "ARI 3D")      # "nombre" wins over the id
+        self.assertIn("ARI 3D", page.text_content("#pendientes"))
+        self.assertIn("ARI 3D", page.locator(".hub-agente", has_text="Gemini").first.text_content())
         self.assertIn("Probar la reconexión", page.text_content("#pendientes"))
         # Filter by type.
         page.click("#tipos button[data-tipo=plugin]")
