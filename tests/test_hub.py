@@ -148,8 +148,11 @@ class HubTests(unittest.TestCase):
         self.assertIn("API · Grok", page.locator(".hub-agente", has_text="Genera ideas de misiones").text_content())
         self.assertIn("1 activa", api.locator(".hub-grupo-t").text_content())
         self.assertEqual(api.locator(".hub-fila.c-colgado").count(), 1)
+        # Grok reported from the PC 5 min ago and from the cloud 40 s ago: one row, the newest.
+        self.assertEqual(api.locator(".hub-fila").count(), 2)
+        self.assertNotIn("Aviso viejo desde la PC", page.text_content("#equipo"))
         self.assertIn("1 activa · 1 en espera · 1 cerrada hace poco", page.text_content(".hub-grupo-sesiones .hub-grupo-t"))
-        self.assertEqual(page.locator(".hub-fila").count(), len(FIXTURE["filas"]) + 2)   # + the 2 cloud agents
+        self.assertEqual(page.locator(".hub-fila").count(), len(FIXTURE["filas"]) + 2 - 1)   # + 2 cloud agents - Grok reported twice
         self.assertEqual(page.errors, [])
         # The session survives a reload, and signing out goes back to the login.
         page.reload()
@@ -180,6 +183,11 @@ class HubTests(unittest.TestCase):
         self.assertEqual(page.evaluate("MECUHub.lista({value: [1, 2]})"), [1, 2])
         self.assertEqual(page.evaluate("MECUHub.lista(null)"), [])
         self.assertEqual(page.evaluate("MECUHub.lista({hash: 'a'})"), [{"hash": "a"}])
+        # Same key as the board's "api-<clave>" rows.
+        self.assertEqual(page.evaluate("MECUHub.claveAgente('Bot Ventas')"), "botventas")
+        self.assertEqual(page.evaluate("MECUHub.claveAgente('Pequeño Búho-ü 2')"), "pequenobuhou2")
+        self.assertEqual(page.evaluate("MECUHub.msDeHace('hace 3 min')"), 180000)
+        self.assertIsNone(page.evaluate("MECUHub.msDeHace('')"))
 
     def test_pc_off_warning(self):
         page = self.page(self.context(), self.url + HUB + "?demo=apagada")

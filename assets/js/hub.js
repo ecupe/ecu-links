@@ -195,6 +195,35 @@
   let avisos = [];
   const COLGADO_MS = 10 * 60 * 1000;    // "trabajando" sin otro aviso en 10 min: ¿colgado?
   const OLVIDO_MS = 30 * 60 * 1000;     // "termino" hace más de 30 min: vuelve a en espera
+  // Same key the board uses for its "api-<clave>" rows, so one agent that reports from the PC
+  // and from the cloud shows once: lower case, no accents, only a-z and 0-9.
+  function claveAgente(s) {
+    return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+  }
+  // "hace 20 s", "hace 3 min", "hace 2 h", "ayer": how long ago, in ms (null if it can't tell).
+  function msDeHace(t) {
+    const m = String(t || "").match(/(\d+)\s*(s|seg|min|m|h|d)/i);
+    if (m) return Number(m[1]) * ({ s: 1e3, seg: 1e3, min: 6e4, m: 6e4, h: 36e5, d: 864e5 }[m[2].toLowerCase()] || 6e4);
+    if (/ayer/i.test(t)) return 864e5;
+    if (/ahora|instante/i.test(t)) return 0;
+    return null;
+  }
+  function sinDuplicados(propias, api, actualizadoTablero) {
+    const base = fecha(actualizadoTablero);
+    const quitar = new Set();
+    const nube = api.filter((n) => {
+      const claves = ["api-" + claveAgente(n.nombre), "api-" + claveAgente(n._agente)];
+      const pc = propias.find((f) => claves.includes(String(f.id || "")));
+      if (!pc) return true;
+      const ms = msDeHace(pc.hace);
+      const horaPc = base && ms != null ? base.getTime() - ms : null;
+      // Keep whichever reported last; the cloud one has an exact time, so it wins a tie or a doubt.
+      if (horaPc != null && horaPc > n._hora) return false;
+      quitar.add(pc);
+      return true;
+    });
+    return propias.filter((f) => !quitar.has(f)).concat(nube);
+  }
   function filasDeAvisos() {
     return lista(avisos).filter((a) => a && a.agente).map((a) => {
       const cuando = fecha(a.actualizado);
@@ -206,6 +235,7 @@
         id: "api-" + a.agente, nombre: a.nombre || a.agente, rol: a.origen || "API", grupo: "AGENTES API",
         auto: true, _api: true, origen: "API · " + (a.origen || a.agente), estado, tarea: a.tarea || "",
         hace: cuando ? haceTexto(edad) : "", proyecto: a.proyecto || "", rama: a.rama || "",
+        _agente: a.agente, _hora: cuando ? cuando.getTime() : 0,
       };
     });
   }
@@ -420,7 +450,8 @@
   function pintar(fila) {
     ultimo = fila;
     const datos = fila.datos && typeof fila.datos === "object" ? fila.datos : {};
-    const filas = lista(datos.filas).filter((f) => f && (f.id || f.nombre)).concat(filasDeAvisos());
+    const filas = sinDuplicados(lista(datos.filas).filter((f) => f && (f.id || f.nombre)), filasDeAvisos(),
+                                fila.actualizado || datos.actualizado);
     const proyectos = lista(datos.proyectos).filter((p) => p && p.id);
     nombresProyecto = new Map(proyectos.filter((p) => p.nombre).map((p) => [p.id, String(p.nombre)]));
     pintarPortada(datos, filas);
@@ -724,6 +755,6 @@
     }
   }
 
-  window.MECUHub = { tipoDe, lista, dinero };   // para las pruebas
+  window.MECUHub = { tipoDe, lista, dinero, claveAgente, msDeHace };   // para las pruebas
   iniciar();
 })();
