@@ -205,7 +205,11 @@
   function tarjetaAgente(f) {
     const c = claseDe(f);
     const chips = [];
+    // Sessions the dashboard found on its own (any AI tool, in any folder) say what and where.
+    if (f.origen) chips.push(`<span class="hub-chip origen">${esc(f.origen)}</span>`);
     if (f.proyecto) chips.push(`<span class="hub-chip">${esc(np(f.proyecto))}</span>`);
+    else if (f.carpeta) chips.push(`<span class="hub-chip carpeta">${esc(f.carpeta)}</span>`);
+    else if (f.auto || f.origen) chips.push(`<span class="hub-chip">Sin proyecto</span>`);
     if (f.rama) chips.push(`<span class="hub-chip rama">${esc(f.rama)}</span>`);
     const pend = cantidad(f.pendientes);
     if (pend) chips.push(`<span class="hub-chip">${plural(pend, "pendiente", "pendientes")}</span>`);
@@ -352,22 +356,29 @@
 
   function pintarEquipo(filas) {
     const grupos = new Map();
+    // Detected sessions first: they are what is happening right now outside the vault's list.
+    const detectadas = filas.filter((f) => f.auto);
+    if (detectadas.length) grupos.set(detectadas[0].grupo || "Sesiones detectadas", []);
     for (const f of filas) {
-      const g = f.grupo || "Sin grupo";
+      const g = f.grupo || (f.auto ? "Sesiones detectadas" : "Sin grupo");
       if (!grupos.has(g)) grupos.set(g, []);
       grupos.get(g).push(f);
     }
     let h = "";
     for (const [g, fs] of grupos) {
       const activos = fs.filter((f) => claseDe(f) !== "espera" && claseDe(f) !== "otro").length;
-      h += `<div class="hub-grupo"><h3 class="hub-grupo-t">${esc(g)}<span>${plural(fs.length, "agente", "agentes")}${activos ? ` · ${activos} activos` : ""}</span></h3><div class="hub-card hub-filas">`;
+      const sesiones = fs.every((f) => f.auto);
+      const resumen = sesiones
+        ? `${plural(activos, "activa", "activas")} · ${fs.length - activos} en espera`
+        : `${plural(fs.length, "agente", "agentes")}${activos ? ` · ${activos} activos` : ""}`;
+      h += `<div class="hub-grupo${sesiones ? " hub-grupo-sesiones" : ""}"><h3 class="hub-grupo-t">${esc(g)}<span>${resumen}</span></h3><div class="hub-card hub-filas">`;
       for (const f of fs) {
         const c = claseDe(f);
         h += `<div class="hub-fila c-${c}${f.sub ? " sub" : ""}">
           <i class="hub-punto"></i>
           <span class="nombre">${esc(f.nombre || f.id)}</span>
-          <span class="rol">${esc(f.rol || "")}</span>
-          <span class="tarea">${f.rama ? `<span class="hub-chip rama">${esc(f.rama)}</span>` : ""}${esc(f.tarea || NOMBRE[c])}</span>
+          <span class="rol">${esc(f.rol || f.origen || "")}</span>
+          <span class="tarea">${f.rama ? `<span class="hub-chip rama">${esc(f.rama)}</span>` : ""}${esc(f.tarea || (f.carpeta ? `${NOMBRE[c]} en ${f.carpeta}` : NOMBRE[c]))}</span>
           <span class="costo">${num(f.costoHoy) ? esc(dinero(f.costoHoy)) : ""}</span>
           <span class="hace">${esc(f.hace || "")}</span>
         </div>`;
