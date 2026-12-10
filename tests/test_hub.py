@@ -193,10 +193,15 @@ class HubTests(unittest.TestCase):
 
     def test_hub_stays_out_of_the_sitemap_and_studio_links_to_it(self):
         self.assertNotIn("/hub/", (ROOT / "sitemap.xml").read_text(encoding="utf-8"))
-        for path in ("mecu-interactive/index.html", "mecu-interactive/games/wanderbud/index.html"):
+        for path, hub in (("mecu-interactive/index.html", "hub/"), ("mecu-interactive/games/wanderbud/index.html", "../../hub/")):
             html = (ROOT / path).read_text(encoding="utf-8")
             self.assertIn('class="dev-access"', html)
             self.assertIn('rel="nofollow"', html)
+            # In plain sight: a pill in the top bar and a lock button that stays there on phones.
+            self.assertIn(f'class="nav-link nav-out nav-pill nav-hub" href="{hub}"', html)
+            self.assertIn('class="icon-button hub-quick"', html)
+        studio = (ROOT / "mecu-interactive" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('class="btn s-hub-btn" href="hub/"', studio)       # the team card on the studio home
         self.assertNotIn("dev-access", (ROOT / "index.html").read_text(encoding="utf-8"))
         for code in ("en", "es", "pt", "fr", "de", "it", "ar"):
             messages = json.loads((ROOT / "locales" / f"{code}.json").read_text(encoding="utf-8-sig"))["messages"]
