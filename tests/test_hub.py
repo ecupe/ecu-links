@@ -104,13 +104,17 @@ class HubTests(unittest.TestCase):
         self.assertEqual(page.get_attribute("meta[name=robots]", "content"), "noindex,nofollow,noarchive")
         self.login(page)
         page.wait_for_function("document.body.dataset.view === 'tablero'")
-        self.assertEqual(page.text_content("#titular"), "3 agentes trabajando.")
+        self.assertEqual(page.text_content("#titular"), "4 agentes trabajando.")
         self.assertTrue(page.is_hidden("#alerta"))
         self.assertEqual(page.locator(".hub-metrica").count(), 7)
         self.assertIn("US$ 7,84", page.text_content("#metricas"))
         # Ahora: everyone who is not waiting, busiest first.
         estados = page.eval_on_selector_all(".hub-agente .hub-estado", "els => els.map(e => e.textContent)")
-        self.assertEqual(len(estados), 6)
+        self.assertEqual(len(estados), 7)
+        # A session found outside any project says which tool and which folder.
+        suelta = page.locator(".hub-agente", has_text="Ordena las fotos")
+        self.assertIn("Claude Code", suelta.text_content())
+        self.assertIn("scripts-varios", suelta.text_content())
         self.assertTrue(estados[0].startswith("Trabajando"))
         # Projects grouped by type: given by the board, or deduced from the name.
         grupos = page.eval_on_selector_all(".hub-grupo-tipo", "els => els.map(e => e.dataset.grupo)")
@@ -137,7 +141,8 @@ class HubTests(unittest.TestCase):
         # Spend and team.
         self.assertEqual(page.locator("#gasto .hub-barras").count(), 2)
         self.assertEqual(page.eval_on_selector_all("#equipo .hub-grupo-t", "els => els.map(e => e.firstChild.textContent)"),
-                         ["Claude", "Codex", "Gemini", "Bots de Grok"])
+                         ["Sesiones detectadas", "Claude", "Codex", "Gemini", "Bots de Grok"])
+        self.assertIn("1 activa · 1 en espera", page.text_content(".hub-grupo-sesiones .hub-grupo-t"))
         self.assertEqual(page.locator(".hub-fila").count(), len(FIXTURE["filas"]))
         self.assertEqual(page.errors, [])
         # The session survives a reload, and signing out goes back to the login.
@@ -309,7 +314,7 @@ class HubTests(unittest.TestCase):
         self.assertEqual(page.text_content("#login-error"), "El correo o la contraseña no coinciden.")
         self.login(page, "dev@mecu.test", "correcta")
         page.wait_for_function("document.body.dataset.view === 'tablero'")
-        self.assertEqual(page.text_content("#titular"), "3 agentes trabajando.")
+        self.assertEqual(page.text_content("#titular"), "4 agentes trabajando.")
         self.assertEqual(page.text_content("#usuario"), "dev@mecu.test")
         self.assertTrue(page.is_hidden("#alerta"))
         rest = [c for c in calls if "/rest/v1/hub_estado" in c]
