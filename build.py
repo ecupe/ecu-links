@@ -20,7 +20,7 @@ import shutil
 import sys
 import unicodedata
 
-from ui import ARROW, EXTERNAL, NEW_TAB, PLAY, icon
+from ui import ARROW, EXTERNAL, LOCK, NEW_TAB, PLAY, icon
 import instagram
 
 ROOT = Path(__file__).resolve().parent
@@ -530,7 +530,10 @@ def studio_footer(m, root):
         '<div class="footer-word footer-wordmark" aria-hidden="true"></div>'
         f'<div class="footer-row"><p class="site-footer"><span>© {YEAR}</span> <span data-i18n="studio.footer">{escape(m["studio.footer"])}</span></p>'
         f'<a class="footer-link" href="{escape(STUDIO_IG["url"])}" {EXTERNAL}>Instagram{ARROW}{NEW_TAB}</a>'
-        f'<a class="footer-link" href="{root}" data-i18n="studio.back">{escape(back)}</a></div>'
+        f'<a class="footer-link" href="{root}" data-i18n="studio.back">{escape(back)}</a>'
+        # The private hub (mecu-interactive/hub/): a quiet way in for the team, kept out of the sitemap.
+        f'<a class="dev-access" href="{root}{STUDIO["path"]}/hub/" rel="nofollow">{LOCK}'
+        f'<span data-i18n="studio.devAccess">{escape(m["studio.devAccess"])}</span></a></div>'
     )
 
 

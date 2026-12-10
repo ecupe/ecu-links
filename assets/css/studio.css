@@ -2,25 +2,30 @@
    Loaded after site.css. Same components, different identity: pure black and bone
    (the logo's own colours) with one signal colour. */
 :root[data-brand="mecu"]{
-  --bg:#000;--bg-2:#111110;--bg-rgb:0,0,0;
-  --ink:#f4f1e6;--ink-2:rgba(244,241,230,.72);--ink-3:rgba(244,241,230,.46);
+  --bg:#000;--bg-2:#0c0c0b;--bg-rgb:0,0,0;
+  --card:#1a1a18;--card-2:#222220;
+  --ink:#f4f1e6;--ink-2:rgba(244,241,230,.72);--ink-3:rgba(244,241,230,.5);
   --tint:244,241,230;
   --paper:#f4f1e6;--on-paper:#000;
-  --panel:rgba(17,17,16,.86);--glass:rgba(17,17,16,.72);--on-ink:#000;
+  --panel:rgba(18,18,17,.8);--glass:rgba(0,0,0,.7);--on-ink:#000;
   --accent:#ff5a2b;--accent-ink:#ff6c42;
-  --title-size:clamp(2rem,12.6vw,14.4rem);
+  --title-size:clamp(3rem,10.4vw,9rem);
 }
 :root[data-brand="mecu"][data-theme="light"]{
-  --bg:#f4f1e6;--bg-2:#fbf9f3;--bg-rgb:244,241,230;
-  --ink:#000;--ink-2:rgba(0,0,0,.72);--ink-3:rgba(0,0,0,.5);
+  --bg:#f4f1e6;--bg-2:#ebe7da;--bg-rgb:244,241,230;
+  --card:#fbf9f3;--card-2:#ffffff;
+  --ink:#000;--ink-2:rgba(0,0,0,.72);--ink-3:rgba(0,0,0,.52);
   --tint:0,0,0;
   --paper:#000;--on-paper:#f4f1e6;
-  --panel:rgba(251,249,243,.9);--glass:rgba(251,249,243,.78);--on-ink:#f4f1e6;
+  --panel:rgba(251,249,243,.86);--glass:rgba(244,241,230,.74);--on-ink:#f4f1e6;
   --accent-ink:#c2380d;
 }
+/* The studio keeps its ambient light in its own signal colour. */
+[data-brand="mecu"] .backdrop::before{background:var(--accent);opacity:.1}
+[data-brand="mecu"] .backdrop::after{background:var(--ink);opacity:.05}
 
-.brand-mecu{gap:12px;font-size:12px;letter-spacing:.16em;text-transform:uppercase}
-.brand-mecu .mecu-mark{width:46px;transition:transform .6s var(--spring)}
+.brand-mecu{gap:12px;font:700 12px/1 var(--display);letter-spacing:.16em;text-transform:uppercase}
+.brand-mecu .mecu-mark{width:42px;transition:transform .6s var(--spring)}
 .brand-mecu:hover .mecu-mark{transform:scale(1.08)}
 
 /* ───────── Intro film (plays once per visit, see studio.js) ───────── */
@@ -28,77 +33,88 @@
 .intro-pending .s-intro{display:block}
 .s-intro video{width:100%;height:100%;object-fit:contain}
 .s-intro.is-leaving{opacity:0;pointer-events:none}
-.s-intro .intro-skip{color:rgba(244,241,230,.7);border-color:rgba(244,241,230,.25)}
-.s-intro .intro-skip:hover{color:#f4f1e6;border-color:#f4f1e6}
 .intro-pending{overflow:hidden}
 
 /* ───────── Hero ───────── */
-.s-hero .hero-title{margin-top:auto;padding-top:24px}
+/* Centred like the personal home: the eagle, the kicker, the name, the tagline, the actions. */
+.s-hero .s-hero-mark{order:1}
+.s-hero .eyebrow{order:2}
+.s-hero .hero-title{order:3;max-width:none}
 .s-hero-mark{
-  position:absolute;inset-inline-end:0;top:calc(max(14px,env(safe-area-inset-top)) + 118px);
-  width:clamp(190px,min(40vw,calc((100svh - var(--title-size) * 1.72 - 330px) * 1.68)),700px);
+  width:clamp(180px,min(34vw,calc((100svh - 420px) * 1.68)),460px);
   transform-origin:50% 80%;animation:mark-in 1.6s var(--ease) .15s both;
 }
 @keyframes mark-in{from{opacity:0;transform:translateY(26px) scale(.9)}}
-.s-hero .hero-subtitle{max-width:34ch}
+.s-hero .hero-subtitle{max-width:32ch}
 
 /* ───────── Games ───────── */
-.game-list{display:grid;gap:clamp(40px,6vw,96px)}
-.game-card{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);align-items:end;gap:clamp(20px,4vw,72px)}
-.game-cover{position:relative;display:block;aspect-ratio:16/9;border-radius:clamp(14px,2vw,28px);overflow:hidden;background:var(--bg-2);container-type:inline-size}
+.game-list{display:grid;gap:clamp(20px,3vw,40px);max-width:var(--max);margin:0 auto;width:100%}
+.game-card{
+  display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);align-items:center;gap:clamp(20px,4vw,64px);
+  padding:clamp(14px,1.6vw,22px);border-radius:var(--radius-lg);background:var(--card);box-shadow:var(--card-shadow);
+  transition:transform .6s var(--ease);
+}
+.game-card:hover{transform:translateY(-4px)}
+.game-cover{position:relative;display:block;aspect-ratio:16/9;border-radius:var(--radius);overflow:hidden;background:var(--bg-2);container-type:inline-size}
 .game-cover img{width:100%;height:100%;object-fit:cover;transition:transform 1.4s var(--ease)}
 .game-card:hover .game-cover img,.trailer:hover .game-cover img{transform:scale(1.04)}
 .cover-type{position:absolute;inset:0;display:grid;place-items:center;background:var(--paper);color:var(--on-paper);overflow:hidden}
-.cover-type-word{position:relative;z-index:1;font:800 13.2cqw/1 var(--display);letter-spacing:-.06em;text-transform:uppercase;transition:letter-spacing 1.2s var(--ease)}
-.game-card:hover .cover-type-word{letter-spacing:-.03em}
+.cover-type-word{position:relative;z-index:1;font:700 13.2cqw/1 var(--display);letter-spacing:-.06em;transition:transform 1.2s var(--ease)}
+.game-card:hover .cover-type-word{transform:scale(1.04)}
 .cover-type .mecu-mark{position:absolute;width:74%;opacity:.09;transition:transform 1.4s var(--ease)}
 .game-card:hover .cover-type .mecu-mark{transform:scale(1.08)}
-.cover-type-tag{position:absolute;inset-inline-start:4cqw;bottom:3.4cqw;font:500 max(9px,1.25cqw)/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;opacity:.6}
-.game-info{display:flex;flex-direction:column;align-items:flex-start;gap:clamp(12px,1.6vw,22px);padding-bottom:clamp(0px,1vw,12px)}
-.game-title{font:800 clamp(2rem,4.3vw,4.6rem)/.92 var(--display);letter-spacing:-.055em;text-transform:uppercase;overflow-wrap:anywhere}
-.game-tagline{max-width:32ch;color:var(--ink-2);font-size:clamp(1rem,1.3vw,1.25rem)}
-.games-soon{margin-top:clamp(32px,5vw,64px);padding-top:18px;border-top:1px solid var(--line-2);font:500 12px/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.cover-type-tag{position:absolute;inset-inline-start:4cqw;bottom:3.4cqw;font:600 max(9px,1.3cqw)/1 var(--body);letter-spacing:.08em;text-transform:uppercase;opacity:.6}
+.game-info{display:flex;flex-direction:column;align-items:flex-start;gap:clamp(12px,1.6vw,20px);padding:clamp(8px,2vw,28px)}
+.game-title{font:700 clamp(2.2rem,4.4vw,4.4rem)/1 var(--display);letter-spacing:-.05em;overflow-wrap:anywhere}
+.game-tagline{max-width:32ch;color:var(--ink-2);font-size:clamp(1.05rem,1.35vw,1.3rem)}
+.games-soon{margin-top:clamp(28px,4vw,48px);color:var(--ink-3);font:600 15px/1.4 var(--body);text-align:center}
 
 /* ───────── About the studio ───────── */
-.s-about .about-lead{max-width:22ch}
-.s-about .about-body{max-width:62ch}
-.principles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(20px,3vw,56px);margin-top:clamp(48px,7vw,110px)}
-.principles li{padding-top:18px;border-top:1px solid var(--line-2)}
-.principle-no{display:block;margin-bottom:clamp(28px,4vw,64px);font:500 12px/1 var(--mono);letter-spacing:.08em;color:var(--accent-ink)}
-.principles h3{font:700 clamp(1.3rem,2.2vw,2rem)/1.1 var(--display);letter-spacing:-.035em}
-.principles p{margin-top:12px;color:var(--ink-2)}
+.s-about .about-lead{max-width:24ch;margin:0 auto;text-align:center}
+.s-about .about-body{max-width:60ch;margin-inline:auto;text-align:center}
+.principles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(12px,1.6vw,22px);max-width:var(--max);margin:clamp(56px,7vw,100px) auto 0;width:100%}
+.principles li{display:flex;flex-direction:column;padding:clamp(24px,3vw,40px);min-height:clamp(200px,20vw,300px);border-radius:var(--radius);background:var(--card);box-shadow:var(--card-shadow)}
+.principle-no{display:grid;place-items:center;width:40px;height:40px;margin-bottom:auto;border-radius:50%;background:color-mix(in srgb,var(--accent) 16%,transparent);font:700 13px/1 var(--body);color:var(--accent-ink)}
+.principles h3{margin-top:clamp(24px,3vw,40px);font:700 clamp(1.35rem,2.2vw,2rem)/1.1 var(--display);letter-spacing:-.035em}
+.principles p{margin-top:10px;color:var(--ink-2)}
 
 /* ───────── Updates ───────── */
-.update{display:grid;grid-template-columns:150px minmax(0,1fr) minmax(0,340px);align-items:start;gap:clamp(16px,3vw,56px);padding:clamp(22px,3vw,44px) 0;border-top:1px solid var(--line-2)}
-.update:last-child{border-bottom:1px solid var(--line-2)}
+.update-list{display:grid;gap:clamp(12px,1.6vw,20px);max-width:var(--max);margin:0 auto;width:100%}
+.update{display:grid;grid-template-columns:150px minmax(0,1fr) minmax(0,340px);align-items:start;gap:clamp(16px,3vw,48px);padding:clamp(22px,3vw,40px);border-radius:var(--radius-lg);background:var(--card);box-shadow:var(--card-shadow)}
 .update-meta{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
-.update-meta time{font:500 12px/1.3 var(--mono);letter-spacing:.08em;color:var(--ink-3)}
-.update-title{font:700 clamp(1.4rem,2.8vw,2.6rem)/1.06 var(--display);letter-spacing:-.04em;text-wrap:balance}
+.update-meta time{font:600 13px/1.3 var(--body);color:var(--ink-3)}
+.update-title{font:700 clamp(1.4rem,2.6vw,2.4rem)/1.08 var(--display);letter-spacing:-.035em;text-wrap:balance}
 .update-body{max-width:56ch;margin-top:12px;color:var(--ink-2);font-size:clamp(1rem,1.15vw,1.12rem)}
 .update-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
 .update-actions:empty{display:none}
-.update-media{display:block;aspect-ratio:16/9;border-radius:var(--radius);overflow:hidden;background:var(--bg-2);border:1px solid var(--line)}
+.update-media{display:block;aspect-ratio:16/9;border-radius:var(--radius-sm);overflow:hidden;background:var(--bg-2)}
 .update-media img{width:100%;height:100%;object-fit:cover}
 
-/* ───────── Contact band and footer ───────── */
-.s-contact .teaser-link{grid-template-columns:1fr;min-height:0}
+/* ───────── Contact band, developer access and footer ───────── */
+.s-contact .teaser-link{grid-template-columns:1fr;min-height:0;justify-items:center;text-align:center}
+.s-contact .teaser-copy{align-items:center}
 .footer-wordmark{
-  aspect-ratio:1600/92;padding:0;background:var(--ink);-webkit-text-stroke:0;
+  aspect-ratio:1600/92;padding:0;background:var(--ink);opacity:.2;
   -webkit-mask:url("../../images/mecu/wordmark.webp") center/contain no-repeat;
   mask:url("../../images/mecu/wordmark.webp") center/contain no-repeat;
 }
+/* "Developer access": present for those who know it is there, quiet for everyone else. */
+.dev-access{display:inline-flex;align-items:center;gap:6px;color:var(--ink-3);font:500 13px/1.3 var(--body)}
+.dev-access svg{width:13px;height:13px}
+.dev-access:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
 
 /* ───────── Game page ───────── */
 .page-figure.game-cover{aspect-ratio:21/9}
-.game-about{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:clamp(28px,6vw,110px);align-items:start}
-.empty-frame{display:grid;place-items:center;align-content:center;gap:20px;min-height:clamp(220px,32vw,440px);padding:24px;border:1px dashed var(--line-2);border-radius:clamp(14px,2vw,28px);text-align:center}
+.game-about{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:clamp(28px,6vw,96px);align-items:start;max-width:var(--max);margin:0 auto;width:100%}
+.game-about .about-lead{font-size:clamp(1.5rem,3.2vw,3rem);overflow-wrap:break-word;hyphens:auto}
+.empty-frame{display:grid;place-items:center;align-content:center;gap:20px;max-width:var(--max);width:100%;margin:0 auto;min-height:clamp(220px,32vw,440px);padding:24px;border-radius:var(--radius-lg);background:var(--card);box-shadow:var(--card-shadow);text-align:center}
 .empty-frame .mecu-mark{width:clamp(90px,10vw,150px);opacity:.28}
-.shot-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(8px,1.4vw,22px)}
+.shot-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(8px,1.4vw,20px);max-width:var(--max);margin:0 auto;width:100%}
 .shot{display:block;aspect-ratio:16/9;border-radius:var(--radius);overflow:hidden;background:var(--bg-2);cursor:zoom-in}
 .shot img{width:100%;height:100%;object-fit:cover;transition:transform 1.2s var(--ease)}
 .shot:hover img{transform:scale(1.05)}
-.trailer{position:relative;display:block;width:100%;padding:0;border:0;background:none;color:inherit;cursor:pointer}
-.trailer-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:10px;height:56px;padding:0 26px;border-radius:999px;background:#f4f1e6;color:#000;font:600 15px/1 var(--body);transition:transform .5s var(--spring)}
+.trailer{position:relative;display:block;width:100%;max-width:var(--max);margin:0 auto;padding:0;border:0;background:none;color:inherit;cursor:pointer}
+.trailer-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:10px;height:56px;padding:0 26px;border-radius:999px;background:rgba(244,241,230,.9);color:#000;font:600 16px/1 var(--body);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);transition:transform .5s var(--spring)}
 .trailer-play svg{width:16px;height:16px;fill:currentColor}
 .trailer:hover .trailer-play{transform:translate(-50%,-50%) scale(1.06)}
 
@@ -109,14 +125,13 @@
   .shot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .update{grid-template-columns:120px minmax(0,1fr)}
   .update-media{grid-column:2}
+  .principles{grid-template-columns:1fr}
+  .principles li{min-height:0}
 }
 @media (max-width:760px){
-  .s-hero-mark{position:relative;top:auto;width:min(64vw,330px);margin:clamp(28px,9vw,64px) 0 0}
-  .s-hero .hero-title{margin-top:clamp(22px,6vw,40px);padding-top:0}
-  .s-hero .hero-meta{order:-1}
-  .game-card,.game-about{grid-template-columns:1fr}
-  .principles{grid-template-columns:1fr}
-  .principle-no{margin-bottom:16px}
+  .s-hero-mark{width:min(60vw,300px)}
+  .game-card,.game-about{grid-template-columns:minmax(0,1fr)}
+  .principle-no{margin-bottom:0}
   .update{grid-template-columns:1fr}
   .update-meta{flex-direction:row;align-items:center}
   .update-media{grid-column:1}

@@ -1,0 +1,669 @@
+/* MECU Interactive · hub privado (mecu-interactive/hub/)
+ *
+ * Login real con Supabase Auth (correo y contraseña, o GitHub) y lectura de la fila
+ * hub_estado.id = 'tablero', que publica el tablero local de la PC. Lo privado nunca está en el
+ * repo: los datos llegan desde Supabase y las reglas RLS de la base deciden quién los ve.
+ *
+ * Sin configuración (marcadores en hub-config.js):
+ *   - en localhost o 127.0.0.1 entra en modo demo con tests/fixtures/hub-demo.json;
+ *     ?demo=apagada simula la PC apagada;
+ *   - en el sitio publicado avisa que falta configurarlo.
+ */
+(function () {
+  "use strict";
+
+  const CONFIG = Object.assign({ table: "hub_estado", row: "tablero", staleSeconds: 120 }, window.MECU_HUB_CONFIG || {});
+  const SUPABASE_JS = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js";
+  const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  const CONFIGURED = /^https:\/\/[^/]+$/.test(String(CONFIG.supabaseUrl || "").replace(/\/+$/, ""))
+    && !!CONFIG.supabaseAnonKey && !/^PEGAR/.test(CONFIG.supabaseAnonKey);
+  const DEMO = !CONFIGURED && LOCAL;
+  const POLL_MS = 30000;   // respaldo por si el tiempo real se corta
+  const TICK_MS = 5000;    // refresca "hace X" y el aviso de PC apagada
+
+  const $ = (id) => document.getElementById(id);
+  const body = document.body;
+
+  /* ---------- utilidades ---------- */
+
+  function esc(s) {
+    return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+  // PowerShell 5.1 a veces manda los arreglos como {value:[...]} o un elemento suelto.
+  function lista(x) {
+    if (Array.isArray(x)) return x;
+    if (x && typeof x === "object" && Array.isArray(x.value)) return x.value;
+    return x == null || x === "" ? [] : [x];
+  }
+  function num(x) { const n = Number(x); return Number.isFinite(n) ? n : 0; }
+  function plural(n, uno, muchos) { return `${n} ${n === 1 ? uno : muchos}`; }
+  function dinero(x) {
+    if (x == null || x === "") return "—";
+    if (typeof x === "string" && !/^-?\d+([.,]\d+)?$/.test(x.trim())) return x;   // ya viene con formato
+    const n = Number(String(x).replace(",", "."));
+    if (!Number.isFinite(n)) return String(x);
+    return "US$ " + n.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function cantidad(x) { return Array.isArray(x) || (x && Array.isArray(x.value)) ? lista(x).length : num(x); }
+  function enlaceSeguro(url) { return /^https:\/\//i.test(String(url || "")) ? String(url) : ""; }
+  function iniciales(s) {
+    const p = String(s || "?").replace(/[^\p{L}\p{N} ]/gu, "").trim().split(/\s+/);
+    return ((p[0] || "?")[0] + (p[1] ? p[1][0] : (p[0] || "")[1] || "")).toUpperCase();
+  }
+  function tono(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.codePointAt(0)) % 360; return h; }
+  function haceTexto(ms) {
+    const s = Math.max(0, Math.round(ms / 1000));
+    if (s < 60) return `hace ${s} s`;
+    const m = Math.round(s / 60);
+    if (m < 60) return `hace ${m} min`;
+    const h = Math.round(m / 60);
+    if (h < 48) return `hace ${h} h`;
+    return `hace ${Math.round(h / 24)} días`;
+  }
+  function fecha(x) {
+    if (!x) return null;
+    const d = new Date(x);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  let toastTimer = 0;
+  function toast(texto) {
+    const t = $("toast");
+    t.textContent = texto;
+    t.classList.add("is-on");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("is-on"), 2600);
+  }
+
+  function mostrar(panel) {
+    body.dataset.view = panel;
+    document.querySelectorAll("[data-panel]").forEach((el) => { el.hidden = el.dataset.panel !== panel; });
+    const dentro = panel === "tablero" || panel === "sin-acceso";
+    $("salir").hidden = !dentro;
+    $("usuario").hidden = !dentro || !$("usuario").textContent;
+    $("vivo").hidden = panel !== "tablero";
+  }
+
+  /* ---------- tema claro y oscuro (la misma preferencia que el resto del sitio) ---------- */
+
+  (function tema() {
+    const boton = $("theme-toggle");
+    const pintar = () => {
+      const claro = document.documentElement.dataset.theme === "light";
+      boton.setAttribute("aria-pressed", String(claro));
+      boton.setAttribute("aria-label", claro ? "Cambiar a modo oscuro" : "Cambiar a modo claro");
+    };
+    boton.addEventListener("click", () => {
+      const claro = document.documentElement.dataset.theme !== "light";
+      if (claro) document.documentElement.dataset.theme = "light"; else delete document.documentElement.dataset.theme;
+      try { localStorage.setItem("ecu-theme", claro ? "light" : "dark"); } catch (_) {}
+      pintar();
+    });
+    pintar();
+  })();
+
+  /* ---------- tipos de proyecto ---------- */
+
+  const TIPOS = {
+    juego: { nombre: "Juegos", uno: "Juego" },
+    app: { nombre: "Apps", uno: "App" },
+    web: { nombre: "Webs", uno: "Web" },
+    plugin: { nombre: "Plugins", uno: "Plugin" },
+    herramienta: { nombre: "Herramientas", uno: "Herramienta" },
+    libreria: { nombre: "Librerías", uno: "Librería" },
+    otro: { nombre: "Otros", uno: "Otro" },
+  };
+  const ALIAS = {
+    game: "juego", juego: "juego", juegos: "juego", unity: "juego", unreal: "juego", godot: "juego",
+    app: "app", aplicacion: "app", "aplicación": "app", mobile: "app", movil: "app", "móvil": "app", desktop: "app",
+    web: "web", sitio: "web", pagina: "web", "página": "web", site: "web", website: "web", landing: "web",
+    plugin: "plugin", addon: "plugin", extension: "plugin", "extensión": "plugin", mod: "plugin",
+    herramienta: "herramienta", tool: "herramienta", cli: "herramienta", bot: "herramienta", script: "herramienta",
+    libreria: "libreria", "librería": "libreria", library: "libreria", lib: "libreria", paquete: "libreria", package: "libreria",
+  };
+  // El tablero manda "tipo" cuando lo detecta en la carpeta del repo. Si no viene, se deduce con
+  // pistas del nombre, del remoto y de si Unity está abierto.
+  function tipoDe(p) {
+    const dado = ALIAS[String(p.tipo || "").toLowerCase().trim()];
+    if (dado) return { tipo: dado, deducido: false };
+    // Solo el nombre del repo: la URL del remoto siempre dice github.com y confundiría a "web".
+    const repo = String((p.git && p.git.remoto) || "").replace(/\.git$/i, "").split(/[/:]/).pop();
+    const texto = `${p.id || ""} ${repo}`.toLowerCase();
+    let tipo = "otro";
+    if (p.unity || /unity|unreal|godot|\bgame\b|juego/.test(texto)) tipo = "juego";
+    else if (/plugin|addon|add-on|extension|extensi[oó]n|\bmod\b|-mod\b/.test(texto)) tipo = "plugin";
+    else if (/\bweb\b|site|sitio|links|landing|p[aá]gina|\.com|\.io\b|-web\b|portfolio/.test(texto)) tipo = "web";
+    else if (/\bapp\b|-app\b|mobile|android|ios|desktop|electron|tauri/.test(texto)) tipo = "app";
+    else if (/\blib\b|library|librer[ií]a|sdk|package|-core\b/.test(texto)) tipo = "libreria";
+    else if (/tool|herramienta|\bcli\b|bot|script|tablero|hub|agente|equipo-ia/.test(texto)) tipo = "herramienta";
+    else if (num(p.diarios) > 0) tipo = "juego";   // el tablero nació para seguir juegos
+    return { tipo, deducido: true };
+  }
+
+  /* ---------- estados de los agentes ---------- */
+
+  const CLASE = { trabajando: "trabajando", termino: "termino", colgado: "colgado", bloqueado: "bloqueado", espera: "espera", sin_reporte: "espera" };
+  const NOMBRE = { trabajando: "Trabajando", termino: "Terminó", colgado: "¿Colgado?", bloqueado: "Bloqueado", espera: "En espera", otro: "—" };
+  const ORDEN = { trabajando: 0, bloqueado: 1, colgado: 2, termino: 3, espera: 4, otro: 5 };
+  const claseDe = (f) => CLASE[f.estado] || "otro";
+
+  /* ---------- pintar ---------- */
+
+  let ultimo = null;            // { datos, actualizado }
+  let filtroTipo = "todos";
+
+  function avatar(id, nombres) {
+    if (!id) return `<span class="hub-av nadie" aria-hidden="true">·</span>`;
+    const nombre = nombres.get(id) || id;
+    return `<span class="hub-av" style="--h:${tono(id)}" title="${esc(nombre)}">${esc(iniciales(nombre))}</span>`;
+  }
+
+  function pintarPortada(datos, filas) {
+    const trabajando = filas.filter((f) => claseDe(f) === "trabajando");
+    const c = conteos(datos, filas);
+    let t;
+    if (!filas.length) t = "Todavía no hay agentes en el tablero.";
+    else if (trabajando.length === 1) t = `<span class="hub-acento">${esc(trabajando[0].nombre)}</span> está trabajando.`;
+    else if (trabajando.length > 1) t = `<span class="hub-acento">${trabajando.length} agentes</span> trabajando.`;
+    else if (c.termino) t = `${plural(c.termino, "agente terminó", "agentes terminaron")} hace poco.`;
+    else t = "El equipo está en espera.";
+    if ($("titular")._t !== t) { $("titular").innerHTML = t; $("titular")._t = t; }
+  }
+
+  function conteos(datos, filas) {
+    const dado = datos.conteos || {};
+    const contar = (k) => filas.filter((f) => claseDe(f) === k).length;
+    const v = (clave, k) => (dado[clave] != null ? num(dado[clave]) : contar(k));
+    return {
+      trabajando: v("trabajando", "trabajando"),
+      termino: v("termino", "termino"),
+      colgado: v("colgado", "colgado"),
+      bloqueado: v("bloqueado", "bloqueado"),
+      sinTrabajar: dado.sinTrabajar != null ? num(dado.sinTrabajar) : contar("espera") + contar("otro"),
+    };
+  }
+
+  function pintarMetricas(datos, filas) {
+    const c = conteos(datos, filas);
+    const g = datos.gasto || {};
+    const m = [
+      ["trabajando", c.trabajando, "trabajando"],
+      ["termino", c.termino, "terminaron"],
+      ["colgado", c.colgado, "¿colgados?"],
+      ["bloqueado", c.bloqueado, "bloqueados"],
+      ["espera", c.sinTrabajar, "sin trabajar"],
+    ];
+    $("metricas").innerHTML =
+      m.map(([k, n, txt]) => `<div class="hub-metrica c-${k}${n ? "" : " cero"}"><b>${n}</b><span><i class="hub-punto"></i>${txt}</span></div>`).join("")
+      + `<div class="hub-metrica dinero"><b>${esc(dinero(g.hoy))}</b><span>gasto hoy</span></div>`
+      + `<div class="hub-metrica dinero"><b>${esc(dinero(g.semana))}</b><span>gasto 7 días</span></div>`;
+  }
+
+  function tarjetaAgente(f) {
+    const c = claseDe(f);
+    const chips = [];
+    if (f.proyecto) chips.push(`<span class="hub-chip">${esc(f.proyecto)}</span>`);
+    if (f.rama) chips.push(`<span class="hub-chip rama">${esc(f.rama)}</span>`);
+    const pend = cantidad(f.pendientes);
+    if (pend) chips.push(`<span class="hub-chip">${plural(pend, "pendiente", "pendientes")}</span>`);
+    if (f.costoHoy != null && f.costoHoy !== "" && num(f.costoHoy) !== 0) chips.push(`<span class="hub-chip">${esc(dinero(f.costoHoy))} hoy</span>`);
+    const cm = f.commit && typeof f.commit === "object" ? f.commit : null;
+    const commit = cm && cm.hash
+      ? `<p class="hub-ultimo" title="${esc(cm.asunto)}">Último commit <code>${esc(cm.hash)}</code> ${esc(cm.asunto)}${cm.hace ? ` · ${esc(cm.hace)}` : ""}</p>` : "";
+    return `<article class="hub-agente c-${c}">
+      <div class="hub-estado"><i class="hub-punto"></i>${esc(NOMBRE[c])}<span>${esc(f.hace || "")}</span></div>
+      <h3>${esc(f.nombre || f.id)}</h3>
+      <p class="hub-rol">${esc(f.rol || "")}</p>
+      ${f.tarea ? `<p class="hub-tarea">${esc(f.tarea)}</p>` : ""}
+      ${chips.length ? `<div class="hub-chips">${chips.join("")}</div>` : ""}
+      ${commit}
+    </article>`;
+  }
+
+  function gitHtml(g, nombres) {
+    if (!g || typeof g !== "object") return `<p class="hub-muted hub-sin-git">Sin git en la carpeta.</p>`;
+    const cambios = num(g.cambios);
+    const sync = [];
+    if (num(g.adelante)) sync.push(`↑${num(g.adelante)}`);
+    if (num(g.atras)) sync.push(`↓${num(g.atras)}`);
+    const remoto = enlaceSeguro(g.remoto);
+    let h = `<div class="hub-git"><div class="hub-git-linea">
+      <span class="hub-chip rama">${esc(g.rama || "?")}</span>
+      ${sync.length ? `<span class="hub-chip" title="Sin subir ↑ · Por bajar ↓">${sync.join(" ")}</span>` : ""}
+      ${cambios ? `<span class="hub-sucio">${plural(cambios, "cambio sin commitear", "cambios sin commitear")}</span>` : `<span class="hub-limpio">Al día</span>`}
+      ${remoto ? `<a class="hub-link" href="${esc(remoto)}" target="_blank" rel="noopener noreferrer">Repo ↗</a>` : ""}
+    </div>`;
+    const ramas = lista(g.ramas).filter((r) => r && r.agente).slice(0, 4);
+    if (ramas.length) {
+      h += `<h4>Ramas de los agentes</h4><ul>`;
+      for (const r of ramas) {
+        h += `<li>${avatar(r.agente, nombres)}<span class="que"><code>${esc(r.nombre)}</code> <small>${esc(r.asunto || "")}</small></span><span class="cuando">${esc(r.hace || "")}</span></li>`;
+      }
+      h += `</ul>`;
+    }
+    const commits = lista(g.commits).filter(Boolean).slice(0, 4);
+    if (commits.length) {
+      h += `<h4>Últimos commits</h4><ul>`;
+      for (const c of commits) {
+        const ag = lista(c.agentes);
+        const quien = ag.length ? ag.map((a) => nombres.get(a) || a).join(", ") : (c.autor || "");
+        h += `<li>${avatar(ag[0], nombres)}<span class="que" title="${esc(c.asunto)}"><code>${esc(c.hash)}</code> ${esc(c.asunto)}${quien ? ` <small>· ${esc(quien)}</small>` : ""}</span><span class="cuando">${esc(c.hace || "")}</span></li>`;
+      }
+      h += `</ul>`;
+    }
+    return h + `</div>`;
+  }
+
+  function tareasHtml(p, nombres) {
+    const tareas = lista(p.tareas).filter((t) => t && t.texto);
+    if (!tareas.length) return "";
+    const abiertas = tareas.filter((t) => !t.hecho);
+    const hechas = tareas.length - abiertas.length;
+    const items = [...abiertas, ...tareas.filter((t) => t.hecho)].slice(0, 6).map((t) =>
+      `<li class="${t.hecho ? "hecho" : ""}"><i aria-hidden="true"></i><span>${esc(t.texto)}</span>${lista(t.agentes).map((a) => avatar(a, nombres)).join("")}</li>`).join("");
+    return `<div class="hub-tareas"><h4>Tareas <small>${hechas}/${tareas.length} hechas</small></h4><ul>${items}</ul></div>`;
+  }
+
+  function pintarProyectos(proyectos, filas) {
+    const nombres = new Map(filas.map((f) => [f.id, f.nombre || f.id]));
+    const conTipo = proyectos.map((p) => Object.assign({ _t: tipoDe(p) }, p));
+    const presentes = Object.keys(TIPOS).filter((k) => conTipo.some((p) => p._t.tipo === k));
+    if (filtroTipo !== "todos" && !presentes.includes(filtroTipo)) filtroTipo = "todos";
+    const segs = [["todos", `Todos <small>${conTipo.length}</small>`],
+      ...presentes.map((k) => [k, `${TIPOS[k].nombre} <small>${conTipo.filter((p) => p._t.tipo === k).length}</small>`])];
+    $("tipos").innerHTML = segs.map(([k, txt]) =>
+      `<button type="button" data-tipo="${k}" class="${filtroTipo === k ? "on" : ""}" aria-pressed="${filtroTipo === k}">${txt}</button>`).join("");
+
+    if (!conTipo.length) { $("proyectos").innerHTML = `<div class="hub-card hub-vacio">Todavía no hay proyectos en el tablero.</div>`; return; }
+    let html = "";
+    for (const k of presentes) {
+      if (filtroTipo !== "todos" && filtroTipo !== k) continue;
+      const grupo = conTipo.filter((p) => p._t.tipo === k);
+      html += `<div class="hub-grupo-tipo" data-grupo="${k}"><h3 class="hub-grupo-t">${TIPOS[k].nombre}<span>${grupo.length}</span></h3><div class="hub-proyectos">`;
+      for (const p of grupo) {
+        const suyos = filas.filter((f) => f.proyecto === p.id);
+        const activos = suyos.filter((f) => ["trabajando", "bloqueado", "colgado"].includes(claseDe(f)));
+        const chips = [`<span class="hub-chip tipo t-${k}" title="${p._t.deducido ? "Deducido por el nombre: el tablero no mandó el tipo" : "Detectado por el tablero"}">${TIPOS[k].uno}${p._t.deducido ? " ·?" : ""}</span>`];
+        if (p.motor) chips.push(`<span class="hub-chip">${esc(p.motor)}</span>`);
+        if (p.unity) chips.push(`<span class="hub-chip c-trabajando">Unity abierto</span>`);
+        chips.push(`<span class="hub-chip">${plural(num(p.diarios), "diario", "diarios")}</span>`);
+        const gasto = (p.gastoHoy != null || p.gasto7d != null)
+          ? `<div class="hub-p-gasto"><span>Hoy <b>${esc(dinero(p.gastoHoy))}</b></span><span>7 días <b>${esc(dinero(p.gasto7d))}</b></span></div>` : "";
+        html += `<article class="hub-proyecto" data-proyecto="${esc(p.id)}">
+          <div class="hub-p-top"><h3>${esc(p.id)}</h3><div class="hub-chips">${chips.join("")}</div></div>
+          <p class="hub-p-estado">${activos.length ? activos.map((f) => `<span class="c-${claseDe(f)}"><i class="hub-punto"></i>${esc(f.nombre)}</span>`).join("") : `<span class="hub-muted">Sin agentes trabajando acá</span>`}</p>
+          ${gitHtml(p.git, nombres)}
+          ${tareasHtml(p, nombres)}
+          ${gasto}
+        </article>`;
+      }
+      html += `</div></div>`;
+    }
+    $("proyectos").innerHTML = html;
+  }
+
+  function pintarPendientes(proyectos, filas) {
+    const nombres = new Map(filas.map((f) => [f.id, f.nombre || f.id]));
+    const items = [];
+    for (const p of proyectos) {
+      for (const t of lista(p.tareas)) {
+        if (t && t.texto && !t.hecho) items.push({ proyecto: p.id, texto: t.texto, agentes: lista(t.agentes) });
+      }
+    }
+    // Pendientes que cada agente informa por su cuenta (número o lista de textos).
+    for (const f of filas) {
+      const pend = f.pendientes;
+      if (Array.isArray(pend) || (pend && Array.isArray(pend.value))) {
+        for (const x of lista(pend)) {
+          const texto = typeof x === "string" ? x : x && (x.texto || x.titulo);
+          if (texto && !items.some((i) => i.texto === texto)) items.push({ proyecto: f.proyecto || "", texto, agentes: [f.id] });
+        }
+      }
+    }
+    $("nota-pend").textContent = items.length ? plural(items.length, "abierto", "abiertos") : "";
+    $("pendientes").innerHTML = items.length
+      ? `<ul class="hub-pend">${items.slice(0, 14).map((i) => `<li><i aria-hidden="true"></i><span>${esc(i.texto)}${i.proyecto ? ` <small>${esc(i.proyecto)}</small>` : ""}</span>${i.agentes.map((a) => avatar(a, nombres)).join("")}</li>`).join("")}</ul>`
+        + (items.length > 14 ? `<p class="hub-muted hub-mas">y ${items.length - 14} más</p>` : "")
+      : `<p class="hub-muted">No hay pendientes abiertos.</p>`;
+  }
+
+  function pintarGasto(datos, proyectos, filas) {
+    const g = datos.gasto || {};
+    const porProyecto = proyectos.filter((p) => p.gasto7d != null || p.gastoHoy != null)
+      .map((p) => ({ id: p.id, hoy: num(p.gastoHoy), semana: num(p.gasto7d), hoyTxt: p.gastoHoy, semanaTxt: p.gasto7d }))
+      .sort((a, b) => b.semana - a.semana);
+    const max = Math.max(0.0001, ...porProyecto.map((p) => p.semana));
+    const porAgente = filas.filter((f) => num(f.costoHoy) > 0).sort((a, b) => num(b.costoHoy) - num(a.costoHoy)).slice(0, 5);
+    $("nota-gasto").textContent = g.hoy != null ? `${dinero(g.hoy)} hoy` : "";
+    let h = `<div class="hub-gasto-tot"><div><span>Hoy</span><b>${esc(dinero(g.hoy))}</b></div><div><span>Últimos 7 días</span><b>${esc(dinero(g.semana))}</b></div></div>`;
+    if (porProyecto.length) {
+      h += `<h4>Por proyecto · 7 días</h4><ul class="hub-barras">${porProyecto.map((p) =>
+        `<li><span class="n">${esc(p.id)}</span><span class="b"><i style="transform:scaleX(${(p.semana / max).toFixed(3)})"></i></span><span class="v">${esc(dinero(p.semanaTxt))}</span></li>`).join("")}</ul>`;
+    }
+    if (porAgente.length) {
+      h += `<h4>Por agente · hoy</h4><ul class="hub-barras">${porAgente.map((f) =>
+        `<li><span class="n">${esc(f.nombre || f.id)}</span><span class="b"><i style="transform:scaleX(${(num(f.costoHoy) / num(porAgente[0].costoHoy)).toFixed(3)})"></i></span><span class="v">${esc(dinero(f.costoHoy))}</span></li>`).join("")}</ul>`;
+    }
+    $("gasto").innerHTML = h;
+  }
+
+  function pintarEquipo(filas) {
+    const grupos = new Map();
+    for (const f of filas) {
+      const g = f.grupo || "Sin grupo";
+      if (!grupos.has(g)) grupos.set(g, []);
+      grupos.get(g).push(f);
+    }
+    let h = "";
+    for (const [g, fs] of grupos) {
+      const activos = fs.filter((f) => claseDe(f) !== "espera" && claseDe(f) !== "otro").length;
+      h += `<div class="hub-grupo"><h3 class="hub-grupo-t">${esc(g)}<span>${plural(fs.length, "agente", "agentes")}${activos ? ` · ${activos} activos` : ""}</span></h3><div class="hub-card hub-filas">`;
+      for (const f of fs) {
+        const c = claseDe(f);
+        h += `<div class="hub-fila c-${c}${f.sub ? " sub" : ""}">
+          <i class="hub-punto"></i>
+          <span class="nombre">${esc(f.nombre || f.id)}</span>
+          <span class="rol">${esc(f.rol || "")}</span>
+          <span class="tarea">${f.rama ? `<span class="hub-chip rama">${esc(f.rama)}</span>` : ""}${esc(f.tarea || NOMBRE[c])}</span>
+          <span class="costo">${num(f.costoHoy) ? esc(dinero(f.costoHoy)) : ""}</span>
+          <span class="hace">${esc(f.hace || "")}</span>
+        </div>`;
+      }
+      h += `</div></div>`;
+    }
+    $("equipo").innerHTML = h || `<div class="hub-card hub-vacio">No hay agentes en la bóveda.</div>`;
+    $("nota-equipo").textContent = plural(filas.length, "agente", "agentes");
+  }
+
+  function pintar(fila) {
+    ultimo = fila;
+    const datos = fila.datos && typeof fila.datos === "object" ? fila.datos : {};
+    const filas = lista(datos.filas).filter((f) => f && (f.id || f.nombre));
+    const proyectos = lista(datos.proyectos).filter((p) => p && p.id);
+    pintarPortada(datos, filas);
+    pintarMetricas(datos, filas);
+    const activos = filas.filter((f) => !["espera", "otro"].includes(claseDe(f)))
+      .sort((a, b) => ORDEN[claseDe(a)] - ORDEN[claseDe(b)]);
+    $("ahora").innerHTML = activos.length ? activos.map(tarjetaAgente).join("")
+      : `<div class="hub-card hub-vacio">Nadie está trabajando ahora. Cuando un agente avise, aparece acá.</div>`;
+    $("nota-ahora").textContent = activos.length ? plural(activos.length, "agente activo", "agentes activos") : "";
+    pintarProyectos(proyectos, filas);
+    pintarPendientes(proyectos, filas);
+    pintarGasto(datos, proyectos, filas);
+    pintarEquipo(filas);
+    reloj();
+  }
+
+  // "hace X", el aviso de PC apagada y el indicador en vivo.
+  let conectado = false;
+  function reloj() {
+    if (!ultimo) return;
+    const cuando = fecha(ultimo.actualizado) || fecha(ultimo.datos && ultimo.datos.actualizado);
+    const edad = cuando ? Date.now() - cuando.getTime() : Infinity;
+    const viejo = edad > num(CONFIG.staleSeconds) * 1000;
+    const extra = [];
+    if (cuando) extra.push(`Actualizado ${haceTexto(edad)} · ${cuando.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })}`);
+    else extra.push("Sin fecha de actualización");
+    const d = ultimo.datos || {};
+    if (d.diarios != null) extra.push(plural(num(d.diarios), "diario", "diarios"));
+    if (d.unity) extra.push("Unity abierto");
+    $("bajada").textContent = extra.join(" · ");
+    $("alerta").hidden = !viejo;
+    if (viejo) {
+      $("alerta-txt").textContent = cuando
+        ? ` El tablero dejó de publicar: el último dato es de ${haceTexto(edad)}. Lo que ves es el último estado conocido.`
+        : " Todavía no llegó ningún dato del tablero.";
+    }
+    body.classList.toggle("hub-viejo", viejo);
+    const vivo = $("vivo");
+    vivo.dataset.estado = viejo ? "apagada" : conectado ? "vivo" : "lectura";
+    $("vivo-txt").textContent = viejo ? "PC apagada" : conectado ? "En vivo" : "Actualizando";
+  }
+
+  /* ---------- filtros ---------- */
+
+  $("tipos").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-tipo]");
+    if (!b || !ultimo) return;
+    filtroTipo = b.dataset.tipo;
+    pintar(ultimo);
+  });
+
+  /* ---------- datos: Supabase o demo ---------- */
+
+  const fuente = DEMO ? demoFuente() : CONFIGURED ? supabaseFuente() : null;
+
+  function cargarScript(src) {
+    return new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = src; s.async = true; s.crossOrigin = "anonymous";
+      s.onload = resolve; s.onerror = () => reject(new Error("No se pudo cargar " + src));
+      document.head.appendChild(s);
+    });
+  }
+
+  function supabaseFuente() {
+    let cliente = null, canal = null;
+    async function cliente_() {
+      if (cliente) return cliente;
+      if (!window.supabase || !window.supabase.createClient) await cargarScript(SUPABASE_JS);
+      cliente = window.supabase.createClient(CONFIG.supabaseUrl.replace(/\/+$/, ""), CONFIG.supabaseAnonKey, {
+        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "pkce" },
+      });
+      return cliente;
+    }
+    return {
+      async sesion() {
+        const c = await cliente_();
+        const { data, error } = await c.auth.getSession();
+        if (error) throw error;
+        return data.session;
+      },
+      async alCambiar(fn) {
+        const c = await cliente_();
+        c.auth.onAuthStateChange((evento, sesion) => fn(evento, sesion));
+      },
+      async entrar(email, password) {
+        const c = await cliente_();
+        const { data, error } = await c.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        return data.session;
+      },
+      async github() {
+        const c = await cliente_();
+        const { error } = await c.auth.signInWithOAuth({
+          provider: "github",
+          options: { redirectTo: location.origin + location.pathname },
+        });
+        if (error) throw error;
+      },
+      async salir() { const c = await cliente_(); await c.auth.signOut(); },
+      async leer() {
+        const c = await cliente_();
+        const { data, error } = await c.from(CONFIG.table).select("datos, actualizado").eq("id", CONFIG.row).maybeSingle();
+        if (error) throw error;
+        return data;   // null: la fila no existe o RLS no deja verla
+      },
+      async escuchar(fn) {
+        const c = await cliente_();
+        if (canal) c.removeChannel(canal);
+        canal = c.channel("hub-" + CONFIG.row)
+          .on("postgres_changes", { event: "*", schema: "public", table: CONFIG.table, filter: `id=eq.${CONFIG.row}` },
+            (cambio) => { if (cambio.new && cambio.new.datos) fn(cambio.new); })
+          .subscribe((estado) => { conectado = estado === "SUBSCRIBED"; reloj(); });
+      },
+      async dejar() { if (canal && cliente) { await cliente.removeChannel(canal); canal = null; conectado = false; } },
+    };
+  }
+
+  // Modo demo: solo en localhost y sin configuración. Cualquier correo y contraseña entran.
+  function demoFuente() {
+    const CLAVE = "mecu-hub-demo";
+    const apagada = /[?&]demo=apagada\b/.test(location.search);
+    let timer = 0, sesion = null;
+    try { sesion = JSON.parse(sessionStorage.getItem(CLAVE) || "null"); } catch (_) {}
+    let avisar = () => {};
+    async function json() {
+      const r = await fetch("../../tests/fixtures/hub-demo.json", { cache: "no-store" });
+      if (!r.ok) throw new Error("No se encontró tests/fixtures/hub-demo.json");
+      const datos = await r.json();
+      const actualizado = new Date(Date.now() - (apagada ? 14 * 60 : 6) * 1000).toISOString();
+      return { datos, actualizado };
+    }
+    const guardar = (s) => { sesion = s; try { s ? sessionStorage.setItem(CLAVE, JSON.stringify(s)) : sessionStorage.removeItem(CLAVE); } catch (_) {} };
+    return {
+      demo: true,
+      async sesion() { return sesion; },
+      async alCambiar(fn) { avisar = fn; },
+      async entrar(email, password) {
+        if (!email || !password) throw new Error("Escribí un correo y una contraseña (en modo demo sirve cualquiera).");
+        guardar({ user: { email } });
+        return sesion;
+      },
+      async github() { guardar({ user: { email: "github@demo.local", user_metadata: { user_name: "demo" } } }); avisar("SIGNED_IN", sesion); },
+      async salir() { guardar(null); avisar("SIGNED_OUT", null); },
+      leer: json,
+      async escuchar(fn) {
+        conectado = !apagada;
+        clearInterval(timer);
+        if (!apagada) timer = setInterval(async () => fn(await json()), 10000);   // simula el tiempo real
+      },
+      async dejar() { clearInterval(timer); conectado = false; },
+    };
+  }
+
+  /* ---------- flujo ---------- */
+
+  let pollTimer = 0, tickTimer = 0;
+
+  async function leerYPintar() {
+    try {
+      const fila = await fuente.leer();
+      if (!fila) { mostrarSinAcceso(); return false; }
+      pintar(fila);
+      if (body.dataset.view !== "tablero") mostrar("tablero");
+      return true;
+    } catch (e) {
+      // Un token vencido o RLS que no deja: el error de PostgREST no siempre es claro.
+      if (/JWT|401|403|permission|row-level/i.test(String(e && (e.message || e.code)))) { mostrarSinAcceso(); return false; }
+      if (ultimo) { conectado = false; reloj(); toast("No se pudo actualizar. Reintento en 30 s."); return true; }
+      throw e;
+    }
+  }
+
+  let correo = "";
+  function mostrarSinAcceso() {
+    $("sin-acceso-txt").textContent = correo
+      ? `Entraste como ${correo}, pero ese correo todavía no está en el equipo. Pedile a Mateo que lo sume.`
+      : "Pedile a Mateo que sume tu correo al equipo.";
+    mostrar("sin-acceso");
+    detener();
+  }
+
+  function detener() {
+    clearInterval(pollTimer); clearInterval(tickTimer);
+    if (fuente) fuente.dejar();
+  }
+
+  // Supabase avisa SIGNED_IN mientras el formulario todavía espera: las dos llamadas comparten una.
+  let enCurso = null;
+  function adentro(sesion) {
+    if (!enCurso) enCurso = entrarAlTablero(sesion).finally(() => { enCurso = null; });
+    return enCurso;
+  }
+
+  async function entrarAlTablero(sesion) {
+    const u = (sesion && sesion.user) || {};
+    correo = u.email || (u.user_metadata && u.user_metadata.user_name) || "";
+    $("usuario").textContent = correo;
+    mostrar("cargando");
+    try {
+      const ok = await leerYPintar();
+      if (!ok) return;
+      await fuente.escuchar((fila) => { pintar(fila); });
+      clearInterval(pollTimer); clearInterval(tickTimer);
+      pollTimer = setInterval(() => { if (!document.hidden) leerYPintar(); }, POLL_MS);
+      tickTimer = setInterval(reloj, TICK_MS);
+      reloj();
+    } catch (e) {
+      mostrar("login");
+      error(String((e && e.message) || e));
+    }
+  }
+
+  function afuera() {
+    detener();
+    ultimo = null;
+    correo = "";
+    $("usuario").textContent = "";
+    mostrar("login");
+  }
+
+  function error(txt) { $("login-error").textContent = txt || ""; }
+
+  function traducir(e) {
+    const m = String((e && e.message) || e || "");
+    if (/Invalid login credentials/i.test(m)) return "El correo o la contraseña no coinciden.";
+    if (/Email not confirmed/i.test(m)) return "Confirmá tu correo con el mail que te mandó Supabase y volvé a entrar.";
+    if (/provider is not enabled|Unsupported provider/i.test(m)) return "El login con GitHub todavía no está habilitado en Supabase.";
+    if (/Failed to fetch|NetworkError|No se pudo cargar/i.test(m)) return "No hay conexión con Supabase. Probá de nuevo en un rato.";
+    if (/rate limit/i.test(m)) return "Demasiados intentos. Esperá un minuto.";
+    return m || "No se pudo entrar.";
+  }
+
+  $("login-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    error("");
+    const email = $("login-email").value.trim();
+    const pass = $("login-pass").value;
+    if (!email || !pass) { error("Escribí tu correo y tu contraseña."); return; }
+    const boton = $("login-btn");
+    boton.disabled = true; boton.textContent = "Entrando…";
+    try {
+      const sesion = await fuente.entrar(email, pass);
+      $("login-pass").value = "";
+      await adentro(sesion);
+    } catch (err) {
+      error(traducir(err));
+    } finally {
+      boton.disabled = false; boton.textContent = "Entrar";
+    }
+  });
+
+  $("login-github").addEventListener("click", async () => {
+    error("");
+    try { await fuente.github(); } catch (err) { error(traducir(err)); }
+  });
+
+  async function salir() {
+    try { await fuente.salir(); } catch (_) {}
+    afuera();
+  }
+  $("salir").addEventListener("click", salir);
+  document.querySelectorAll("[data-salir]").forEach((b) => b.addEventListener("click", salir));
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && ultimo) leerYPintar(); });
+
+  async function iniciar() {
+    if (!fuente) { mostrar("sin-config"); return; }
+    $("demo-badge").hidden = !fuente.demo;
+    // Error que GitHub o Supabase devuelven en la URL al volver del login.
+    const params = new URLSearchParams(location.search + "&" + location.hash.replace(/^#/, ""));
+    const errUrl = params.get("error_description");
+    try {
+      await fuente.alCambiar((evento, sesion) => {
+        if (evento === "SIGNED_OUT") afuera();
+        else if (evento === "SIGNED_IN" && sesion && body.dataset.view === "login") adentro(sesion);
+      });
+      const sesion = await fuente.sesion();
+      if (/[?&#](code|access_token|error)=/.test(location.href)) history.replaceState(null, "", location.pathname + (fuente.demo ? location.search : ""));
+      if (sesion) await adentro(sesion);
+      else { mostrar("login"); if (errUrl) error(traducir(errUrl)); }
+    } catch (e) {
+      mostrar("login");
+      error(traducir(e));
+    }
+  }
+
+  window.MECUHub = { tipoDe, lista, dinero };   // para las pruebas
+  iniciar();
+})();

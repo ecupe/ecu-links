@@ -1,7 +1,7 @@
 // Offline shell for the installable app. Pages are network-first (fresh when online),
 // static assets are served from cache and refreshed in the background, and songs
 // and videos always stream from the network (they use range requests and are large).
-const CACHE = "ecu-links-v8";
+const CACHE = "ecu-links-v9";
 const SHELL = [
   "./",
   "index.html",

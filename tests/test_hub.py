@@ -1,0 +1,328 @@
+"""Checks for the private hub (mecu-interactive/hub/).
+
+- Demo mode (localhost, no Supabase configured): login, every section, project types,
+  PowerShell-style {value: [...]} arrays, the "PC is off" warning, sign out, theme, mobile.
+- The real Supabase path, with Supabase's HTTP API faked by Playwright routes: password login,
+  reading hub_estado, a user without access, a wrong password. Needs the supabase-js script from
+  the CDN, so it is skipped when there is no internet.
+- The published site with placeholders says the hub is not configured.
+
+Run with: py -m unittest discover -s tests -v   (needs playwright, see test_i18n.py).
+"""
+from functools import partial
+from http.server import ThreadingHTTPServer
+import json
+import mimetypes
+import os
+from pathlib import Path
+import sys
+from threading import Thread
+import time
+import unittest
+import urllib.request
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tests"))
+from test_i18n import QuietRangeHandler
+
+HUB = "mecu-interactive/hub/"
+FIXTURE = json.loads((ROOT / "tests" / "fixtures" / "hub-demo.json").read_text(encoding="utf-8"))
+SITE = "https://mateoamendano.test/"          # stands in for the published site
+SUPABASE = "https://hubtest.supabase.co"
+SUPABASE_JS = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"
+
+
+def online():
+    try:
+        urllib.request.urlopen(SUPABASE_JS, timeout=8).close()
+        return True
+    except Exception:
+        return False
+
+
+class HubTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietRangeHandler, directory=str(ROOT)))
+        cls.thread = Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+        cls.url = f"http://127.0.0.1:{cls.server.server_port}/"
+        cls.playwright = sync_playwright().start()
+        candidates = [
+            os.environ.get("BROWSER_EXECUTABLE", ""),
+            "C:/Program Files/Google/Chrome/Application/chrome.exe",
+            "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+        ]
+        executable = next((p for p in candidates if p and Path(p).is_file()), None)
+        cls.browser = cls.playwright.chromium.launch(executable_path=executable, headless=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.playwright.stop()
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.thread.join()
+
+    def setUp(self):
+        self.contexts = []
+
+    def tearDown(self):
+        for context in self.contexts:
+            context.unroute_all(behavior="ignoreErrors")
+            context.close()
+
+    def context(self, **options):
+        options.setdefault("locale", "es-AR")
+        options.setdefault("viewport", {"width": 1280, "height": 900})
+        context = self.browser.new_context(**options)
+        self.contexts.append(context)
+        return context
+
+    def page(self, context, url):
+        page = context.new_page()
+        page.errors = []
+        page.on("pageerror", lambda e: page.errors.append(str(e)))
+        page.goto(url)
+        page.wait_for_function("document.body.dataset.view !== 'cargando'")
+        return page
+
+    def login(self, page, email="demo@mecu.test", password="demo-local"):
+        page.fill("#login-email", email)
+        page.fill("#login-pass", password)
+        page.click("#login-btn")
+
+    # ───────── demo mode ─────────
+    def test_demo_login_and_every_section(self):
+        page = self.page(self.context(), self.url + HUB)
+        self.assertEqual(page.evaluate("document.body.dataset.view"), "login")
+        self.assertTrue(page.is_visible("#demo-badge"))
+        self.assertEqual(page.get_attribute("meta[name=robots]", "content"), "noindex,nofollow,noarchive")
+        self.login(page)
+        page.wait_for_function("document.body.dataset.view === 'tablero'")
+        self.assertEqual(page.text_content("#titular"), "3 agentes trabajando.")
+        self.assertTrue(page.is_hidden("#alerta"))
+        self.assertEqual(page.locator(".hub-metrica").count(), 7)
+        self.assertIn("US$ 7,84", page.text_content("#metricas"))
+        # Ahora: everyone who is not waiting, busiest first.
+        estados = page.eval_on_selector_all(".hub-agente .hub-estado", "els => els.map(e => e.textContent)")
+        self.assertEqual(len(estados), 6)
+        self.assertTrue(estados[0].startswith("Trabajando"))
+        # Projects grouped by type: given by the board, or deduced from the name.
+        grupos = page.eval_on_selector_all(".hub-grupo-tipo", "els => els.map(e => e.dataset.grupo)")
+        self.assertEqual(grupos, ["juego", "web", "plugin", "herramienta"])
+        juegos = page.eval_on_selector_all("[data-grupo=juego] .hub-proyecto", "els => els.map(e => e.dataset.proyecto)")
+        self.assertEqual(juegos, ["Wanderbud", "ARI3D"])      # ARI3D: no "tipo", but it has game diaries
+        self.assertEqual(page.eval_on_selector_all("[data-grupo=web] .hub-proyecto", "els => els.map(e => e.dataset.proyecto)"),
+                         ["ecu-links"])
+        self.assertIn("·?", page.locator(".hub-proyecto[data-proyecto=ARI3D] .hub-chip.tipo").text_content())
+        self.assertNotIn("·?", page.locator(".hub-proyecto[data-proyecto=Wanderbud] .hub-chip.tipo").text_content())
+        # {value: [...]} arrays from PowerShell 5.1 are read like plain arrays.
+        ari = page.locator(".hub-proyecto[data-proyecto=ARI3D]")
+        self.assertEqual(ari.locator(".hub-git li").count(), 2)          # one agent branch + one commit
+        self.assertIn("1/2 hechas", ari.locator(".hub-tareas h4").text_content())
+        self.assertIn("Probar la reconexión", page.text_content("#pendientes"))
+        # Filter by type.
+        page.click("#tipos button[data-tipo=plugin]")
+        self.assertEqual(page.eval_on_selector_all(".hub-proyecto", "els => els.map(e => e.dataset.proyecto)"), ["mecu-blender-addon"])
+        page.click("#tipos button[data-tipo=todos]")
+        self.assertEqual(page.locator(".hub-proyecto").count(), 5)
+        # Spend and team.
+        self.assertEqual(page.locator("#gasto .hub-barras").count(), 2)
+        self.assertEqual(page.eval_on_selector_all("#equipo .hub-grupo-t", "els => els.map(e => e.firstChild.textContent)"),
+                         ["Claude", "Codex", "Gemini", "Bots de Grok"])
+        self.assertEqual(page.locator(".hub-fila").count(), len(FIXTURE["filas"]))
+        self.assertEqual(page.errors, [])
+        # The session survives a reload, and signing out goes back to the login.
+        page.reload()
+        page.wait_for_function("document.body.dataset.view === 'tablero'")
+        page.click("#salir")
+        page.wait_for_function("document.body.dataset.view === 'login'")
+        page.reload()
+        page.wait_for_function("document.body.dataset.view === 'login'")
+
+    def test_project_type_detection(self):
+        page = self.page(self.context(), self.url + HUB)
+        cases = {
+            json.dumps({"id": "x", "tipo": "Plugin"}): "plugin",
+            json.dumps({"id": "x", "tipo": "game"}): "juego",
+            json.dumps({"id": "Wanderbud", "unity": True}): "juego",
+            json.dumps({"id": "ecu-links", "git": {"remoto": "https://github.com/ecupe/ecu-links"}}): "web",
+            json.dumps({"id": "mateoamendano.com"}): "web",
+            json.dumps({"id": "blender-addon"}): "plugin",
+            json.dumps({"id": "ecu-mobile-app"}): "app",
+            json.dumps({"id": "equipo-ia-mecu"}): "herramienta",
+            json.dumps({"id": "ARI3D", "diarios": 2}): "juego",
+            json.dumps({"id": "ARI3D", "diarios": 2, "git": {"remoto": "https://github.com/ecupe/ARI3D.git"}}): "juego",
+            json.dumps({"id": "misterio"}): "otro",
+        }
+        for project, expected in cases.items():
+            with self.subTest(project=project):
+                self.assertEqual(page.evaluate(f"MECUHub.tipoDe({project}).tipo"), expected)
+        self.assertEqual(page.evaluate("MECUHub.lista({value: [1, 2]})"), [1, 2])
+        self.assertEqual(page.evaluate("MECUHub.lista(null)"), [])
+        self.assertEqual(page.evaluate("MECUHub.lista({hash: 'a'})"), [{"hash": "a"}])
+
+    def test_pc_off_warning(self):
+        page = self.page(self.context(), self.url + HUB + "?demo=apagada")
+        self.login(page)
+        page.wait_for_function("document.body.dataset.view === 'tablero'")
+        self.assertTrue(page.is_visible("#alerta"))
+        self.assertIn("hace 14 min", page.text_content("#alerta"))
+        self.assertEqual(page.text_content("#vivo-txt"), "PC apagada")
+
+    def test_theme_and_mobile_layout(self):
+        for width in (320, 375, 768, 1280):
+            with self.subTest(width=width):
+                page = self.page(self.context(viewport={"width": width, "height": 800}), self.url + HUB)
+                self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+                self.login(page)
+                page.wait_for_function("document.body.dataset.view === 'tablero'")
+                self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+                page.click("#theme-toggle")
+                self.assertEqual(page.get_attribute("html", "data-theme"), "light")
+                self.assertEqual(page.evaluate("localStorage.getItem('ecu-theme')"), "light")
+                self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+
+    def test_hub_stays_out_of_the_sitemap_and_studio_links_to_it(self):
+        self.assertNotIn("/hub/", (ROOT / "sitemap.xml").read_text(encoding="utf-8"))
+        for path in ("mecu-interactive/index.html", "mecu-interactive/games/wanderbud/index.html"):
+            html = (ROOT / path).read_text(encoding="utf-8")
+            self.assertIn('class="dev-access"', html)
+            self.assertIn('rel="nofollow"', html)
+        self.assertNotIn("dev-access", (ROOT / "index.html").read_text(encoding="utf-8"))
+        for code in ("en", "es", "pt", "fr", "de", "it", "ar"):
+            messages = json.loads((ROOT / "locales" / f"{code}.json").read_text(encoding="utf-8-sig"))["messages"]
+            self.assertTrue(messages.get("studio.devAccess"), code)
+        config = (ROOT / "assets" / "js" / "hub-config.js").read_text(encoding="utf-8")
+        self.assertNotIn("service_role", config.split("NUNCA")[0])   # only the warning mentions it
+
+    # ───────── the published site ─────────
+    def serve_as_site(self, context, config=None):
+        """Answer SITE from the repository, optionally with another hub-config.js."""
+        def handler(route):
+            path = route.request.url[len(SITE):].split("?")[0].split("#")[0]
+            if path.endswith("/") or not path:
+                path += "index.html"
+            if config is not None and path == "assets/js/hub-config.js":
+                route.fulfill(status=200, content_type="application/javascript", body=config)
+                return
+            file = ROOT / path
+            if not file.is_file():
+                route.fulfill(status=404, body="not found")
+                return
+            route.fulfill(status=200, content_type=mimetypes.guess_type(file.name)[0] or "application/octet-stream",
+                          body=file.read_bytes())
+        context.route(SITE + "**", handler)
+
+    def test_published_site_without_config_says_so(self):
+        context = self.context()
+        self.serve_as_site(context)
+        page = self.page(context, SITE + HUB)
+        self.assertEqual(page.evaluate("document.body.dataset.view"), "sin-config")
+        self.assertIn("hub-config.js", page.text_content("[data-panel=sin-config]"))
+        self.assertEqual(page.errors, [])
+
+    def fake_supabase(self, context, rows):
+        """Supabase's REST and Auth endpoints, as supabase-js calls them."""
+        calls = []
+        user = {"id": "11111111-1111-1111-1111-111111111111", "aud": "authenticated", "role": "authenticated",
+                "email": "dev@mecu.test", "app_metadata": {"provider": "email"}, "user_metadata": {},
+                "created_at": "2026-12-01T00:00:00Z"}
+        cors = {"Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*",
+                "Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS"}
+
+        def handler(route):
+            request = route.request
+            if request.method == "OPTIONS":
+                route.fulfill(status=204, headers=cors)
+                return
+            url = request.url
+            calls.append(url)
+            if "/auth/v1/token" in url:
+                body = json.loads(request.post_data or "{}")
+                if body.get("password") != "correcta":
+                    route.fulfill(status=400, headers=cors, content_type="application/json",
+                                  body=json.dumps({"error": "invalid_grant", "error_description": "Invalid login credentials",
+                                                   "code": "invalid_credentials", "msg": "Invalid login credentials"}))
+                    return
+                now = int(time.time())
+                route.fulfill(status=200, headers=cors, content_type="application/json", body=json.dumps({
+                    "access_token": "header.eyJzdWIiOiIxIn0.sig", "token_type": "bearer", "expires_in": 3600,
+                    "expires_at": now + 3600, "refresh_token": "refresh", "user": user}))
+            elif "/auth/v1/user" in url:
+                route.fulfill(status=200, headers=cors, content_type="application/json", body=json.dumps(user))
+            elif "/auth/v1/logout" in url:
+                route.fulfill(status=204, headers=cors)
+            elif "/rest/v1/hub_estado" in url:
+                accept = request.headers.get("accept", "")
+                if "vnd.pgrst.object" in accept:
+                    if rows:
+                        route.fulfill(status=200, headers=cors, content_type="application/json", body=json.dumps(rows[0]))
+                    else:
+                        route.fulfill(status=406, headers=cors, content_type="application/json", body=json.dumps(
+                            {"code": "PGRST116", "message": "JSON object requested, multiple (or no) rows returned",
+                             "details": "The result contains 0 rows", "hint": None}))
+                else:
+                    route.fulfill(status=200, headers=cors, content_type="application/json", body=json.dumps(rows))
+            else:
+                route.fulfill(status=404, headers=cors, body="{}")
+        context.route(SUPABASE + "/**", handler)
+        return calls
+
+    def supabase_context(self, rows):
+        if not online():
+            self.skipTest("no internet: supabase-js comes from the CDN")
+        context = self.context()
+        self.serve_as_site(context, config=(
+            "window.MECU_HUB_CONFIG = {supabaseUrl: '%s', supabaseAnonKey: 'eyJ.test.anon',"
+            " table: 'hub_estado', row: 'tablero', staleSeconds: 120};" % SUPABASE))
+        calls = self.fake_supabase(context, rows)
+        return context, calls
+
+    def test_supabase_password_login_reads_the_board(self):
+        fresh = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 20))
+        context, calls = self.supabase_context([{"datos": FIXTURE, "actualizado": fresh}])
+        page = self.page(context, SITE + HUB)
+        self.assertEqual(page.evaluate("document.body.dataset.view"), "login")
+        self.assertTrue(page.is_hidden("#demo-badge"))
+        self.login(page, "dev@mecu.test", "mal")
+        page.wait_for_function("document.getElementById('login-error').textContent !== ''")
+        self.assertEqual(page.text_content("#login-error"), "El correo o la contraseña no coinciden.")
+        self.login(page, "dev@mecu.test", "correcta")
+        page.wait_for_function("document.body.dataset.view === 'tablero'")
+        self.assertEqual(page.text_content("#titular"), "3 agentes trabajando.")
+        self.assertEqual(page.text_content("#usuario"), "dev@mecu.test")
+        self.assertTrue(page.is_hidden("#alerta"))
+        rest = [c for c in calls if "/rest/v1/hub_estado" in c]
+        self.assertTrue(rest)
+        self.assertIn("id=eq.tablero", rest[0])
+        self.assertIn("select=datos", rest[0])
+        # The session is kept: a reload goes straight back in.
+        page.reload()
+        page.wait_for_function("document.body.dataset.view === 'tablero'")
+        page.click("#salir")
+        page.wait_for_function("document.body.dataset.view === 'login'")
+        self.assertEqual(page.errors, [])
+
+    def test_supabase_user_without_access(self):
+        context, _ = self.supabase_context([])      # RLS hides the row from this user
+        page = self.page(context, SITE + HUB)
+        self.login(page, "dev@mecu.test", "correcta")
+        page.wait_for_function("document.body.dataset.view === 'sin-acceso'")
+        self.assertIn("dev@mecu.test", page.text_content("#sin-acceso-txt"))
+
+    def test_supabase_old_data_shows_the_warning(self):
+        old = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 600))
+        context, _ = self.supabase_context([{"datos": FIXTURE, "actualizado": old}])
+        page = self.page(context, SITE + HUB)
+        self.login(page, "dev@mecu.test", "correcta")
+        page.wait_for_function("document.body.dataset.view === 'tablero'")
+        self.assertTrue(page.is_visible("#alerta"))
+        self.assertIn("hace 10 min", page.text_content("#alerta"))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

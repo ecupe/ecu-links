@@ -6,18 +6,19 @@
 
 /* ───────── Heading row (personal site) ───────── */
 .about .ig{margin-top:clamp(56px,8vw,120px);scroll-margin-top:96px}
-.ig-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:end;gap:clamp(16px,3vw,48px);padding-top:18px;margin-bottom:clamp(28px,4vw,56px);border-top:1px solid var(--line-2)}
-.ig-title{font:800 clamp(2rem,5.4vw,5rem)/.9 var(--display);letter-spacing:-.05em;text-transform:uppercase}
+.ig-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:end;gap:clamp(16px,3vw,48px);max-width:var(--max);margin:0 auto clamp(28px,4vw,56px)}
+.ig-title{font:700 clamp(2.2rem,5vw,4.6rem)/1 var(--display);letter-spacing:-.045em}
 .ig-meta{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding-bottom:.35em}
-.ig-profile{display:inline-flex;align-items:center;gap:6px;font:500 12px/1.3 var(--mono);letter-spacing:.08em;text-transform:uppercase;border-bottom:1px solid var(--line-2);padding-bottom:3px;transition:border-color .3s}
+.ig-profile{display:inline-flex;align-items:center;gap:4px;font:600 15px/1.3 var(--body);color:var(--link)}
 /* Handles read left to right in every language. */
 .ig-profile,.ig-handle{direction:ltr;unicode-bidi:isolate}
-.ig-profile:hover{border-color:var(--ink)}
+.ig-profile:hover{text-decoration:underline;text-underline-offset:3px}
 .ig-profile:hover .link-arrow{transform:translate(2px,-2px)}
 .ig-intro{color:var(--ink-2);font-size:clamp(.95rem,1.15vw,1.1rem)}
 
 /* ───────── InstagramHighlights / InstagramHighlight ───────── */
-.hl-wrap{margin-bottom:clamp(36px,5vw,72px)}
+.hl-wrap{max-width:var(--max);margin:0 auto clamp(36px,5vw,72px)}
+.hl-wrap>.label,.ig-wrap>.label{max-width:var(--max);margin-inline:auto}
 .hl-rail{
   position:relative;display:flex;gap:clamp(10px,1.8vw,24px);overflow-x:auto;overscroll-behavior-x:contain;
   margin:0 calc(var(--gutter) * -1);padding:8px var(--gutter) 12px;scroll-padding-inline:var(--gutter);
@@ -41,9 +42,9 @@
 .hl.is-error .hl-cover img{display:none}
 
 /* ───────── InstagramGallery / InstagramPostCard ───────── */
-.ig-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(8px,1.4vw,22px)}
+.ig-grid{max-width:var(--max);margin:0 auto;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(8px,1.4vw,22px)}
 .ig-item{min-width:0}
-.ig-post{position:relative;display:block;aspect-ratio:4/5;border-radius:var(--radius);overflow:hidden;background:var(--bg-2);border:1px solid var(--line);color:#f4f1e6;isolation:isolate}
+.ig-post{position:relative;display:block;aspect-ratio:4/5;border-radius:var(--radius);overflow:hidden;background:var(--bg-2);color:#f4f1e6;isolation:isolate}
 .ig-media{position:absolute;inset:0;display:grid;place-items:center}
 .ig-media img{width:100%;height:100%;object-fit:cover;transition:transform 1.2s var(--ease)}
 .ig-post:hover .ig-media img,.ig-post:focus-visible .ig-media img{transform:scale(1.06)}
@@ -55,7 +56,7 @@
 .ig-post.is-error .ig-media::after{content:"";width:38px;height:38px;border:1.5px solid var(--ink-3);border-radius:11px;background:radial-gradient(circle,var(--ink-3) 0 4px,transparent 4.5px)}
 .ig-post.is-error{color:var(--ink)}
 .ig-post.is-error .ig-caption{background:none;opacity:1;transform:none}
-.ig-badge{position:absolute;top:12px;inset-inline-end:12px;z-index:1;display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:rgba(0,0,0,.6);color:#f4f1e6;font:500 11px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase}
+.ig-badge{position:absolute;top:12px;inset-inline-end:12px;z-index:1;display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:rgba(0,0,0,.6);color:#f4f1e6;font:600 11px/1 var(--body);letter-spacing:.02em;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .ig-badge svg{width:11px;height:11px}
 .ig-badge svg:not([fill="none"]){fill:currentColor}
 .ig-caption{
@@ -64,15 +65,15 @@
   opacity:0;transform:translateY(10px);transition:opacity .4s var(--ease),transform .5s var(--ease);
 }
 .ig-text{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.ig-date{font:500 11px/1 var(--mono);letter-spacing:.08em;opacity:.7}
-.ig-open{display:inline-flex;align-items:center;gap:6px;font:500 11px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.ig-date{font:500 12px/1 var(--body);opacity:.7}
+.ig-open{display:inline-flex;align-items:center;gap:6px;font:600 12px/1 var(--body)}
 .ig-post:hover .ig-caption,.ig-post:focus-visible .ig-caption{opacity:1;transform:none}
 @media (hover:none){.ig-caption{opacity:1;transform:none}}
-.ig-follow{display:flex;flex-direction:column;justify-content:flex-end;gap:10px;height:100%;aspect-ratio:4/5;padding:18px;border:1px dashed var(--line-2);border-radius:var(--radius);color:var(--ink-2);font-size:14px;transition:border-color .3s,color .3s}
-.ig-follow:hover{border-color:var(--ink);color:var(--ink)}
+.ig-follow{display:flex;flex-direction:column;justify-content:flex-end;gap:10px;height:100%;aspect-ratio:4/5;padding:20px;border-radius:var(--radius);background:var(--card);box-shadow:var(--card-shadow);color:var(--ink-2);font-size:15px;transition:transform .5s var(--ease)}
+.ig-follow:hover{transform:translateY(-4px);color:var(--ink)}
 .ig-follow .link-icon{width:26px;height:26px;margin-bottom:auto;color:var(--ink)}
 .ig-handle{font:700 clamp(.8rem,3.3vw,1.3rem)/1.1 var(--display);letter-spacing:-.03em;color:var(--ink);overflow-wrap:anywhere}
-.ig-actions{margin-top:clamp(24px,3vw,40px)}
+.ig-actions{display:flex;justify-content:center;margin-top:clamp(24px,3vw,40px)}
 
 @media (max-width:900px){
   .ig-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
