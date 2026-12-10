@@ -368,8 +368,10 @@
     for (const [g, fs] of grupos) {
       const activos = fs.filter((f) => claseDe(f) !== "espera" && claseDe(f) !== "otro").length;
       const sesiones = fs.every((f) => f.auto);
+      const cuenta = (k) => fs.filter((f) => claseDe(f) === k).length;
       const resumen = sesiones
-        ? `${plural(activos, "activa", "activas")} · ${fs.length - activos} en espera`
+        ? [`${plural(cuenta("trabajando"), "activa", "activas")}`, `${cuenta("espera")} en espera`,
+           cuenta("termino") ? `${plural(cuenta("termino"), "cerrada", "cerradas")} hace poco` : ""].filter(Boolean).join(" · ")
         : `${plural(fs.length, "agente", "agentes")}${activos ? ` · ${activos} activos` : ""}`;
       h += `<div class="hub-grupo${sesiones ? " hub-grupo-sesiones" : ""}"><h3 class="hub-grupo-t">${esc(g)}<span>${resumen}</span></h3><div class="hub-card hub-filas">`;
       for (const f of fs) {

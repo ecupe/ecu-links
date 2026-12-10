@@ -110,7 +110,7 @@ class HubTests(unittest.TestCase):
         self.assertIn("US$ 7,84", page.text_content("#metricas"))
         # Ahora: everyone who is not waiting, busiest first.
         estados = page.eval_on_selector_all(".hub-agente .hub-estado", "els => els.map(e => e.textContent)")
-        self.assertEqual(len(estados), 7)
+        self.assertEqual(len(estados), 8)
         # A session found outside any project says which tool and which folder.
         suelta = page.locator(".hub-agente", has_text="Ordena las fotos")
         self.assertIn("Claude Code", suelta.text_content())
@@ -131,7 +131,7 @@ class HubTests(unittest.TestCase):
         self.assertIn("1/2 hechas", ari.locator(".hub-tareas h4").text_content())
         self.assertEqual(ari.locator("h3").text_content(), "ARI 3D")      # "nombre" wins over the id
         self.assertIn("ARI 3D", page.text_content("#pendientes"))
-        self.assertIn("ARI 3D", page.locator(".hub-agente", has_text="Gemini").first.text_content())
+        self.assertIn("ARI 3D", page.locator(".hub-agente", has_text="Terminó el shader del agua").text_content())
         self.assertIn("Probar la reconexión", page.text_content("#pendientes"))
         # Filter by type.
         page.click("#tipos button[data-tipo=plugin]")
@@ -142,7 +142,7 @@ class HubTests(unittest.TestCase):
         self.assertEqual(page.locator("#gasto .hub-barras").count(), 2)
         self.assertEqual(page.eval_on_selector_all("#equipo .hub-grupo-t", "els => els.map(e => e.firstChild.textContent)"),
                          ["Sesiones detectadas", "Claude", "Codex", "Gemini", "Bots de Grok"])
-        self.assertIn("1 activa · 1 en espera", page.text_content(".hub-grupo-sesiones .hub-grupo-t"))
+        self.assertIn("1 activa · 1 en espera · 1 cerrada hace poco", page.text_content(".hub-grupo-sesiones .hub-grupo-t"))
         self.assertEqual(page.locator(".hub-fila").count(), len(FIXTURE["filas"]))
         self.assertEqual(page.errors, [])
         # The session survives a reload, and signing out goes back to the login.
