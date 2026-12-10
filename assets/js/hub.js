@@ -7,6 +7,7 @@
  * Sin configuración (marcadores en hub-config.js):
  *   - en localhost o 127.0.0.1 entra en modo demo con tests/fixtures/hub-demo.json;
  *     ?demo=apagada simula la PC apagada;
+ *   - con configuración, ?demo en localhost fuerza el modo demo igual;
  *   - en el sitio publicado avisa que falta configurarlo.
  */
 (function () {
@@ -17,7 +18,7 @@
   const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
   const CONFIGURED = /^https:\/\/[^/]+$/.test(String(CONFIG.supabaseUrl || "").replace(/\/+$/, ""))
     && !!CONFIG.supabaseAnonKey && !/^PEGAR/.test(CONFIG.supabaseAnonKey);
-  const DEMO = !CONFIGURED && LOCAL;
+  const DEMO = LOCAL && (!CONFIGURED || /[?&]demo\b/.test(location.search));
   const POLL_MS = 30000;   // respaldo por si el tiempo real se corta
   const TICK_MS = 5000;    // refresca "hace X" y el aviso de PC apagada
 
@@ -431,7 +432,7 @@
 
   /* ---------- datos: Supabase o demo ---------- */
 
-  const fuente = DEMO ? demoFuente() : CONFIGURED ? supabaseFuente() : null;
+  const fuente = DEMO ? demoFuente() : CONFIGURED ? supabaseFuente() : null;   // demo primero: ?demo gana
 
   function cargarScript(src) {
     return new Promise((resolve, reject) => {

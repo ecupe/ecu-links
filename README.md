@@ -80,9 +80,11 @@ database decides who may read it.
 - Project types come from `proyectos[].tipo` when the dashboard sends it (`juego`, `app`,
   `web`, `plugin`, `herramienta`, `libreria`, `otro`); otherwise the page guesses from the
   repository name and marks the guess with "·?".
-- With the placeholders still in `hub-config.js`, the published page says it is not configured,
-  and on `localhost` it runs a demo with `tests/fixtures/hub-demo.json` (any email and password;
-  `?demo=apagada` shows the "PC is off" warning).
+- It is connected to the Supabase project "MECU TEAM". Members are the emails in
+  `hub_miembros`, and they need a confirmed email. On `localhost`, open the hub with `?demo` for
+  a demo with `tests/fixtures/hub-demo.json` (any email and password; `?demo=apagada` shows the
+  "PC is off" warning). With the placeholders back in `hub-config.js`, the published page would
+  say it is not configured.
 - `tests/test_hub.py` checks the demo, and the real Supabase code path against a faked
   Supabase API (it needs internet for the supabase-js script).
 
