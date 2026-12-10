@@ -59,6 +59,7 @@ YEAR = str(date.today().year)
 # Instagram accounts (data/instagram/<handle>.json), checked once when the build starts.
 SITE_IG = instagram.load(SITE["instagram"]) if SITE.get("instagram") else None
 STUDIO_IG = instagram.load(STUDIO["instagram"])
+STUDIO_MESSAGES = json.loads((ROOT / "locales" / "en.json").read_text(encoding="utf-8-sig"))["messages"]
 
 
 def slugify(text):
@@ -401,6 +402,11 @@ def subpage(target, *, brand, title, description, nav, main, footer, i18n, local
         "__FOOTER__": footer,
         "__NAV__": nav,
         "__BRAND_LINK__": brand_link,
+        # Studio pages: a lock button to the private hub that stays in the bar on phones too.
+        "__TOPBAR_EXTRA__": (f'<a class="icon-button hub-quick" href="{home}hub/" rel="nofollow" '
+                             f'data-i18n-aria-label="studio.devAccess" aria-label="{escape(STUDIO_MESSAGES["studio.devAccess"])}" '
+                             f'data-i18n-title="studio.devAccess" title="{escape(STUDIO_MESSAGES["studio.devAccess"])}">{LOCK}</a>'
+                             if brand == "mecu" else ""),
         "__DATA__": data,
         "__I18N_DATA__": i18n,
         "__TRACK_DATA__": script_json({"name": SITE["name"], "site": base, "tracks": []}),
@@ -517,11 +523,15 @@ def update_rows(updates, m, root):
 
 def studio_nav(m, root=""):
     """`root` is "" on the studio home and "../../" on game pages (links then leave the page)."""
-    items = [("games", "studio.nav.games"), ("about", "studio.nav.about"), ("updates", "studio.nav.updates"),
-             ("instagram", "studio.nav.instagram")]
+    items = [("games", "studio.nav.games"), ("updates", "studio.nav.updates"), ("about", "studio.nav.about"),
+             ("instagram", "studio.nav.instagram"), ("team", "studio.nav.team")]
     out = " nav-out" if root else ""
-    return "".join(f'<a class="nav-link{out}" href="{root}#{target}" data-i18n="{key}">{escape(m[key])}</a>'
-                   for target, key in items)
+    links = "".join(f'<a class="nav-link{out}" href="{root}#{target}" data-i18n="{key}">{escape(m[key])}</a>'
+                    for target, key in items)
+    # The private hub, in plain sight: a pill at the end of the top bar (and of the phone menu).
+    return links + (f'<a class="nav-link nav-out nav-pill nav-hub" href="{root}hub/" rel="nofollow" '
+                    f'data-goatcounter-click="nav-hub">{LOCK}<span data-i18n="studio.devAccess">'
+                    f'{escape(m["studio.devAccess"])}</span></a>')
 
 
 def studio_footer(m, root):
@@ -588,7 +598,7 @@ def studio_home(locales, order):
         f'<p data-i18n="studio.about.p{i}.body">{escape(m[f"studio.about.p{i}.body"])}</p></li>' for i in range(3))
     about = (
         '<section id="about" class="block s-about" aria-labelledby="about-heading">'
-        + block_head(2, "about-heading", "studio.about.heading", m["studio.about.heading"])
+        + block_head(3, "about-heading", "studio.about.heading", m["studio.about.heading"])
         + f'<p class="about-lead" data-reveal data-i18n="studio.about.lead">{escape(m["studio.about.lead"].replace("{name}", SITE["name"]))}</p>'
         f'<p class="about-body" data-reveal data-i18n="studio.about.body">{escape(m["studio.about.body"])}</p>'
         f'<ol class="principles">{principles}</ol></section>'
@@ -597,7 +607,7 @@ def studio_home(locales, order):
     rows = update_rows(STUDIO.get("updates", []), m, root)
     updates = (
         '<section id="updates" class="block updates" aria-labelledby="updates-heading">'
-        + block_head(3, "updates-heading", "studio.updates.heading", m["studio.updates.heading"],
+        + block_head(2, "updates-heading", "studio.updates.heading", m["studio.updates.heading"],
                      "studio.updates.intro", m["studio.updates.intro"])
         + (f'<div class="update-list">{rows}</div>' if rows else
            f'<p class="empty-note" data-reveal data-i18n="studio.updates.empty">{escape(m["studio.updates.empty"])}</p>')
@@ -612,19 +622,31 @@ def studio_home(locales, order):
         f'<div class="ig-actions" data-reveal>{instagram.follow_button(STUDIO_IG, m)}</div></div></section>'
     )
 
-    contact = (
-        '<section class="teaser s-contact" data-reveal aria-labelledby="s-contact-title"><div class="teaser-link">'
-        '<span class="teaser-copy">'
-        f'<span id="s-contact-title" class="teaser-title" role="heading" aria-level="2" data-i18n="studio.contact.heading">{escape(m["studio.contact.heading"])}</span>'
-        f'<span class="teaser-body" data-i18n="studio.contact.body">{escape(m["studio.contact.body"])}</span>'
-        f'<span class="teaser-actions"><a class="btn btn-invert" href="{root}#contact"><span data-i18n="studio.contact.cta">'
+    team_card = (
+        '<article class="s-card s-card-team" data-reveal aria-labelledby="team-title">'
+        f'<span class="s-card-icon" aria-hidden="true">{LOCK}</span>'
+        f'<p class="s-card-kicker" data-i18n="studio.team.kicker">{escape(m["studio.team.kicker"])}</p>'
+        f'<h2 id="team-title" class="s-card-title" data-i18n="studio.team.title">{escape(m["studio.team.title"])}</h2>'
+        f'<p class="s-card-body" data-i18n="studio.team.body">{escape(m["studio.team.body"])}</p>'
+        f'<div class="s-card-actions"><a class="btn s-hub-btn" href="hub/" rel="nofollow" data-goatcounter-click="team-hub">'
+        f'{LOCK}<span data-i18n="studio.team.cta">{escape(m["studio.team.cta"])}</span>{ARROW}</a></div>'
+        f'<p class="s-card-note" data-i18n="studio.team.private">{escape(m["studio.team.private"])}</p></article>'
+    )
+    contact_card = (
+        '<article class="s-card s-card-contact" data-reveal aria-labelledby="s-contact-title">'
+        f'<h2 id="s-contact-title" class="s-card-title" data-i18n="studio.contact.heading">{escape(m["studio.contact.heading"])}</h2>'
+        f'<p class="s-card-body" data-i18n="studio.contact.body">{escape(m["studio.contact.body"])}</p>'
+        f'<div class="s-card-actions"><a class="btn btn-invert" href="{root}#contact"><span data-i18n="studio.contact.cta">'
         f'{escape(m["studio.contact.cta"])}</span>{ARROW}</a>'
-        f'<a class="btn btn-invert btn-ghost" href="{escape(STUDIO_IG["url"])}" {EXTERNAL}>Instagram{ARROW}{NEW_TAB}</a></span>'
-        '</span></div></section>'
+        f'<a class="btn btn-invert btn-ghost" href="{escape(STUDIO_IG["url"])}" {EXTERNAL}>Instagram{ARROW}{NEW_TAB}</a></div></article>'
+    )
+    contact = (
+        '<section id="team" class="block s-final" aria-label="MECU Interactive">'
+        f'<div class="s-bento">{team_card}{contact_card}</div></section>'
     )
     data = (f'<script id="instagram-data" type="application/json">'
             f'{script_json(instagram.viewer_data(STUDIO_IG, root))}</script>' if instagram.has_viewer(STUDIO_IG) else "")
-    main = intro_layer + hero + band + f'<div class="sections">{games}{about}{updates}{instagram_section}{contact}</div>'
+    main = intro_layer + hero + band + f'<div class="sections">{games}{updates}{about}{instagram_section}{contact}</div>'
     return subpage(
         STUDIO["path"], brand="mecu", title=m["studio.meta.title"],
         description=m["studio.meta.description"].replace("{name}", SITE["name"]),
