@@ -9,12 +9,14 @@
 
 Run with: py -m unittest discover -s tests -v   (needs playwright, see test_i18n.py).
 """
+import base64
 from functools import partial
 from http.server import ThreadingHTTPServer
 import json
 import mimetypes
 import os
 from pathlib import Path
+import re
 import sys
 from threading import Thread
 import time
@@ -96,7 +98,7 @@ class HubTests(unittest.TestCase):
 
     # ───────── demo mode ─────────
     def test_demo_login_and_every_section(self):
-        page = self.page(self.context(), self.url + HUB)
+        page = self.page(self.context(), self.url + HUB + "?demo")
         self.assertEqual(page.evaluate("document.body.dataset.view"), "login")
         self.assertTrue(page.is_visible("#demo-badge"))
         self.assertEqual(page.get_attribute("meta[name=robots]", "content"), "noindex,nofollow,noarchive")
@@ -144,7 +146,7 @@ class HubTests(unittest.TestCase):
         page.wait_for_function("document.body.dataset.view === 'login'")
 
     def test_project_type_detection(self):
-        page = self.page(self.context(), self.url + HUB)
+        page = self.page(self.context(), self.url + HUB + "?demo")
         cases = {
             json.dumps({"id": "x", "tipo": "Plugin"}): "plugin",
             json.dumps({"id": "x", "tipo": "game"}): "juego",
@@ -176,7 +178,7 @@ class HubTests(unittest.TestCase):
     def test_theme_and_mobile_layout(self):
         for width in (320, 375, 768, 1280):
             with self.subTest(width=width):
-                page = self.page(self.context(viewport={"width": width, "height": 800}), self.url + HUB)
+                page = self.page(self.context(viewport={"width": width, "height": 800}), self.url + HUB + "?demo")
                 self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
                 self.login(page)
                 page.wait_for_function("document.body.dataset.view === 'tablero'")
@@ -198,6 +200,11 @@ class HubTests(unittest.TestCase):
             self.assertTrue(messages.get("studio.devAccess"), code)
         config = (ROOT / "assets" / "js" / "hub-config.js").read_text(encoding="utf-8")
         self.assertNotIn("service_role", config.split("NUNCA")[0])   # only the warning mentions it
+        # Only a public key may ever be here: never a secret key or a service_role JWT.
+        self.assertNotIn("sb_secret_", config)
+        for token in re.findall(r"eyJ[\w-]+\.([\w-]+)\.", config):
+            payload = json.loads(base64.urlsafe_b64decode(token + "=" * (-len(token) % 4)))
+            self.assertNotEqual(payload.get("role"), "service_role")
 
     # ───────── the published site ─────────
     def serve_as_site(self, context, config=None):
@@ -219,7 +226,8 @@ class HubTests(unittest.TestCase):
 
     def test_published_site_without_config_says_so(self):
         context = self.context()
-        self.serve_as_site(context)
+        self.serve_as_site(context, config=(
+            "window.MECU_HUB_CONFIG = {supabaseUrl: 'PEGAR_URL_DE_SUPABASE', supabaseAnonKey: 'PEGAR_ANON_KEY'};"))
         page = self.page(context, SITE + HUB)
         self.assertEqual(page.evaluate("document.body.dataset.view"), "sin-config")
         self.assertIn("hub-config.js", page.text_content("[data-panel=sin-config]"))
