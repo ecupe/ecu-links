@@ -6,6 +6,8 @@
   "conteos": { "trabajando": 4, "termino": 2, "colgado": 1, "bloqueado": 1, "sinTrabajar": 5 },
   "gasto": { "hoy": 7.84, "semana": 41.2 },
   "filas": [
+    { "id": "api-groknube", "nombre": "Grok nube", "rol": "API · Grok", "grupo": "AGENTES API", "auto": true, "origen": "API · Grok",
+      "estado": "espera", "tarea": "Aviso viejo desde la PC", "hace": "hace 5 min", "proyecto": "", "rama": "" },
     { "id": "sesion-claude-1", "nombre": "Claude Code", "rol": "", "grupo": "Sesiones detectadas", "auto": true, "origen": "Claude Code",
       "carpeta": "scripts-varios", "estado": "trabajando", "tarea": "Ordena las fotos del viaje por fecha", "hace": "hace 20 s", "proyecto": "", "rama": "" },
     { "id": "sesion-codex-1", "nombre": "Codex", "rol": "", "grupo": "Sesiones detectadas", "auto": true, "origen": "Codex",
