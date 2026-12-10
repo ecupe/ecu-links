@@ -266,7 +266,7 @@ ul,ol{padding:0;list-style:none}
   position:relative;z-index:1;order:3;font:700 var(--title-size)/.98 var(--display);letter-spacing:-.05em;
   max-width:100%;margin-top:clamp(8px,1vw,14px);text-wrap:balance;
 }
-.hero-title .word{display:inline-block;overflow:hidden;padding:.06em .04em .1em;margin:-.06em 0 -.1em;vertical-align:top}
+.hero-title .word{display:inline-block;white-space:nowrap;overflow:hidden;padding:.06em .04em .1em;margin:-.06em 0 -.1em;vertical-align:top}
 .hero-title .char{display:inline-block}
 /* Letters are separate boxes; keep each word in its own reading order on right-to-left pages. */
 [data-split] .word{unicode-bidi:isolate}
@@ -488,8 +488,8 @@ ul,ol{padding:0;list-style:none}
 .back-link .link-arrow{transform:rotate(-135deg)}
 [dir="rtl"] .back-link .link-arrow{transform:rotate(135deg)}
 .back-link:hover .link-arrow{transform:rotate(-135deg) translate(3px,-3px)}
-.page-title{font:700 clamp(3.2rem,12vw,11rem)/.96 var(--display);letter-spacing:-.05em;overflow-wrap:anywhere;text-wrap:balance}
-.page-title .word{display:inline-block;overflow:hidden;padding:.06em .04em .1em;margin:-.06em 0 -.1em;vertical-align:top}
+.page-title{font:700 clamp(2.4rem,14vw,11rem)/.96 var(--display);letter-spacing:-.05em;overflow-wrap:anywhere;text-wrap:balance}
+.page-title .word{display:inline-block;white-space:nowrap;overflow:hidden;padding:.06em .04em .1em;margin:-.06em 0 -.1em;vertical-align:top}
 .page-title .char{display:inline-block}
 .page-summary{max-width:32ch;margin-top:clamp(20px,2.4vw,32px);font:500 clamp(1.2rem,2.2vw,2rem)/1.25 var(--display);letter-spacing:-.025em;color:var(--ink-2);text-wrap:balance}
 .page-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:clamp(22px,3vw,36px)}
@@ -797,6 +797,7 @@ body:not(:has(.player-dock)) .site-shell{padding-bottom:clamp(28px,4vw,56px)}
   .identity li{min-height:0}
 }
 @media (max-width:760px){
+  :root{--title-size:clamp(2.3rem,13vw,4.4rem)}
   .site-shell{padding-bottom:210px}
   .block{min-height:0;padding-block:clamp(80px,18vw,120px)}
   .hero{min-height:100svh;padding-bottom:clamp(64px,14vw,96px)}

@@ -49,8 +49,8 @@
 .ig-media img{width:100%;height:100%;object-fit:cover;transition:transform 1.2s var(--ease)}
 .ig-post:hover .ig-media img,.ig-post:focus-visible .ig-media img{transform:scale(1.06)}
 /* Loading: a slow sheen behind the picture until it arrives (instagram.js adds the classes). */
-.js .ig-post:not(.is-loaded):not(.is-error) .ig-media{background:linear-gradient(100deg,transparent 40%,rgba(var(--tint),.1) 50%,transparent 60%) 0 0/300% 100%;animation:ig-sheen 1.6s linear infinite}
-@keyframes ig-sheen{from{background-position:100% 0}to{background-position:-100% 0}}
+.js .ig-post:not(.is-loaded):not(.is-error) .ig-media::before{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(var(--tint),.1) 50%,transparent 70%);animation:ig-sheen 1.6s linear infinite}
+@keyframes ig-sheen{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
 /* Error: the picture is gone but the tile still says what it is and still opens the post. */
 .ig-post.is-error .ig-media img{display:none}
 .ig-post.is-error .ig-media::after{content:"";width:38px;height:38px;border:1.5px solid var(--ink-3);border-radius:11px;background:radial-gradient(circle,var(--ink-3) 0 4px,transparent 4.5px)}
@@ -86,5 +86,5 @@
   .hl-ring{width:72px;height:72px}
 }
 @media (prefers-reduced-motion:reduce){
-  .js .ig-post .ig-media{animation:none}
+  .js .ig-post .ig-media::before{animation:none}
 }
