@@ -175,15 +175,39 @@
 
   function conteos(datos, filas) {
     const dado = datos.conteos || {};
-    const contar = (k) => filas.filter((f) => claseDe(f) === k).length;
-    const v = (clave, k) => (dado[clave] != null ? num(dado[clave]) : contar(k));
+    const propias = filas.filter((f) => !f._api);
+    const api = filas.filter((f) => f._api);
+    const contar = (lista_, k) => lista_.filter((f) => claseDe(f) === k).length;
+    // The board counts its own rows; agents that report from outside the PC are added on top.
+    const v = (clave, k) => (dado[clave] != null ? num(dado[clave]) : contar(propias, k)) + contar(api, k);
     return {
       trabajando: v("trabajando", "trabajando"),
       termino: v("termino", "termino"),
       colgado: v("colgado", "colgado"),
       bloqueado: v("bloqueado", "bloqueado"),
-      sinTrabajar: dado.sinTrabajar != null ? num(dado.sinTrabajar) : contar("espera") + contar("otro"),
+      sinTrabajar: (dado.sinTrabajar != null ? num(dado.sinTrabajar) : contar(propias, "espera") + contar(propias, "otro"))
+        + contar(api, "espera") + contar(api, "otro"),
     };
+  }
+
+  /* ---------- agentes que avisan desde afuera de la PC (tabla hub_avisos) ---------- */
+
+  let avisos = [];
+  const COLGADO_MS = 10 * 60 * 1000;    // "trabajando" sin otro aviso en 10 min: ¿colgado?
+  const OLVIDO_MS = 30 * 60 * 1000;     // "termino" hace más de 30 min: vuelve a en espera
+  function filasDeAvisos() {
+    return lista(avisos).filter((a) => a && a.agente).map((a) => {
+      const cuando = fecha(a.actualizado);
+      const edad = cuando ? Date.now() - cuando.getTime() : Infinity;
+      let estado = a.estado;
+      if (estado === "trabajando" && edad > COLGADO_MS) estado = "colgado";
+      if (estado === "termino" && edad > OLVIDO_MS) estado = "espera";
+      return {
+        id: "api-" + a.agente, nombre: a.nombre || a.agente, rol: a.origen || "API", grupo: "AGENTES API",
+        auto: true, _api: true, origen: "API · " + (a.origen || a.agente), estado, tarea: a.tarea || "",
+        hace: cuando ? haceTexto(edad) : "", proyecto: a.proyecto || "", rama: a.rama || "",
+      };
+    });
   }
 
   function pintarMetricas(datos, filas) {
@@ -357,8 +381,10 @@
   function pintarEquipo(filas) {
     const grupos = new Map();
     // Detected sessions first: they are what is happening right now outside the vault's list.
-    const detectadas = filas.filter((f) => f.auto);
-    if (detectadas.length) grupos.set(detectadas[0].grupo || "Sesiones detectadas", []);
+    for (const f of filas.filter((x) => x.auto)) {
+      const g = f.grupo || "Sesiones detectadas";
+      if (!grupos.has(g)) grupos.set(g, []);
+    }
     for (const f of filas) {
       const g = f.grupo || (f.auto ? "Sesiones detectadas" : "Sin grupo");
       if (!grupos.has(g)) grupos.set(g, []);
@@ -394,7 +420,7 @@
   function pintar(fila) {
     ultimo = fila;
     const datos = fila.datos && typeof fila.datos === "object" ? fila.datos : {};
-    const filas = lista(datos.filas).filter((f) => f && (f.id || f.nombre));
+    const filas = lista(datos.filas).filter((f) => f && (f.id || f.nombre)).concat(filasDeAvisos());
     const proyectos = lista(datos.proyectos).filter((p) => p && p.id);
     nombresProyecto = new Map(proyectos.filter((p) => p.nombre).map((p) => [p.id, String(p.nombre)]));
     pintarPortada(datos, filas);
@@ -501,12 +527,19 @@
         if (error) throw error;
         return data;   // null: la fila no existe o RLS no deja verla
       },
-      async escuchar(fn) {
+      async leerAvisos() {
+        const c = await cliente_();
+        const { data, error } = await c.from("hub_avisos")
+          .select("agente, nombre, origen, estado, tarea, proyecto, rama, actualizado");
+        return error ? [] : (data || []);   // sin la tabla, el hub sigue igual
+      },
+      async escuchar(fn, alAviso) {
         const c = await cliente_();
         if (canal) c.removeChannel(canal);
         canal = c.channel("hub-" + CONFIG.row)
           .on("postgres_changes", { event: "*", schema: "public", table: CONFIG.table, filter: `id=eq.${CONFIG.row}` },
             (cambio) => { if (cambio.new && cambio.new.datos) fn(cambio.new); })
+          .on("postgres_changes", { event: "*", schema: "public", table: "hub_avisos" }, () => { if (alAviso) alAviso(); })
           .subscribe((estado) => { conectado = estado === "SUBSCRIBED"; reloj(); });
       },
       async dejar() { if (canal && cliente) { await cliente.removeChannel(canal); canal = null; conectado = false; } },
@@ -540,6 +573,12 @@
       async github() { guardar({ user: { email: "github@demo.local", user_metadata: { user_name: "demo" } } }); avisar("SIGNED_IN", sesion); },
       async salir() { guardar(null); avisar("SIGNED_OUT", null); },
       leer: json,
+      async leerAvisos() {
+        const r = await fetch("../../tests/fixtures/hub-avisos-demo.json", { cache: "no-store" });
+        if (!r.ok) return [];
+        // Times in the sample are "seconds ago", so the demo always looks current.
+        return (await r.json()).map((a) => Object.assign({}, a, { actualizado: new Date(Date.now() - num(a.haceSegundos) * 1000).toISOString() }));
+      },
       async escuchar(fn) {
         conectado = !apagada;
         clearInterval(timer);
@@ -555,8 +594,9 @@
 
   async function leerYPintar() {
     try {
-      const fila = await fuente.leer();
+      const [fila, nuevos] = await Promise.all([fuente.leer(), fuente.leerAvisos ? fuente.leerAvisos().catch(() => avisos) : []]);
       if (!fila) { mostrarSinAcceso(); return false; }
+      avisos = nuevos;
       pintar(fila);
       if (body.dataset.view !== "tablero") mostrar("tablero");
       return true;
@@ -597,7 +637,10 @@
     try {
       const ok = await leerYPintar();
       if (!ok) return;
-      await fuente.escuchar((fila) => { pintar(fila); });
+      await fuente.escuchar((fila) => { pintar(fila); }, async () => {
+        // A cloud agent reported: re-read only the avisos and repaint with the last board state.
+        try { avisos = await fuente.leerAvisos(); if (ultimo) pintar(ultimo); } catch (_) {}
+      });
       clearInterval(pollTimer); clearInterval(tickTimer);
       pollTimer = setInterval(() => { if (!document.hidden) leerYPintar(); }, POLL_MS);
       tickTimer = setInterval(reloj, TICK_MS);

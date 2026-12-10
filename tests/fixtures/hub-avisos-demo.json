@@ -1,0 +1,6 @@
+[
+  { "agente": "grok-nube", "nombre": "Grok en la nube", "origen": "Grok", "estado": "trabajando",
+    "tarea": "Genera ideas de misiones para Wanderbud", "proyecto": "Wanderbud", "rama": "", "haceSegundos": 40 },
+  { "agente": "bot-discord", "nombre": "Bot de Discord", "origen": "OpenAI", "estado": "trabajando",
+    "tarea": "Responde dudas en el servidor ECULAND", "proyecto": "", "rama": "", "haceSegundos": 1500 }
+]

@@ -85,6 +85,31 @@ database decides who may read it.
   a demo with `tests/fixtures/hub-demo.json` (any email and password; `?demo=apagada` shows the
   "PC is off" warning). With the placeholders back in `hub-config.js`, the published page would
   say it is not configured.
+- **Agents that run outside the PC** (cloud, servers, bots) report themselves to Supabase and
+  appear live in an "AGENTES API" group, even with the PC off. In the Supabase SQL Editor, the
+  owner creates one key per agent, shown only once:
+  `select public.hub_crear_agente_api('grok-nube', 'Grok en la nube', 'Grok');`
+  (pause it with `update public.hub_agentes_api set activo = false where id = 'grok-nube';`,
+  remove it with `select public.hub_borrar_agente_api('grok-nube');`). The agent then calls the
+  `hub_avisar` function with the project's public key and its own key; `estado` is `trabajando`,
+  `espera`, `termino` or `bloqueado`:
+
+  ```sh
+  curl -X POST https://stfnuxstpqvfdratkqtd.supabase.co/rest/v1/rpc/hub_avisar \
+    -H "apikey: sb_publishable_6wyBxbPegbdd49J2HRk2Ww_JTiJwHZD" -H "Content-Type: application/json" \
+    -d '{"p_token":"mecu_…","p_estado":"trabajando","p_tarea":"What it is doing","p_proyecto":"Wanderbud"}'
+  ```
+
+  ```python
+  import os, requests
+  requests.post("https://stfnuxstpqvfdratkqtd.supabase.co/rest/v1/rpc/hub_avisar",
+                headers={"apikey": "sb_publishable_6wyBxbPegbdd49J2HRk2Ww_JTiJwHZD"},
+                json={"p_token": os.environ["MECU_HUB_TOKEN"], "p_estado": "trabajando", "p_tarea": "…"}, timeout=10)
+  ```
+
+  An agent's key can only update that agent's own status: it cannot read anything. Keep it in the
+  agent's environment (never in a repository). A "trabajando" with no new report for 10 minutes
+  shows as "¿colgado?". The SQL lives with the other hub SQL in the dashboard's notes.
 - `tests/test_hub.py` checks the demo, and the real Supabase code path against a faked
   Supabase API (it needs internet for the supabase-js script).
 

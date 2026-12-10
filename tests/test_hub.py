@@ -104,13 +104,14 @@ class HubTests(unittest.TestCase):
         self.assertEqual(page.get_attribute("meta[name=robots]", "content"), "noindex,nofollow,noarchive")
         self.login(page)
         page.wait_for_function("document.body.dataset.view === 'tablero'")
-        self.assertEqual(page.text_content("#titular"), "4 agentes trabajando.")
+        self.assertEqual(page.text_content("#titular"), "5 agentes trabajando.")   # 4 from the board + 1 cloud agent
         self.assertTrue(page.is_hidden("#alerta"))
         self.assertEqual(page.locator(".hub-metrica").count(), 7)
+        self.assertEqual(page.locator(".hub-metrica.c-trabajando b").text_content(), "5")
         self.assertIn("US$ 7,84", page.text_content("#metricas"))
         # Ahora: everyone who is not waiting, busiest first.
         estados = page.eval_on_selector_all(".hub-agente .hub-estado", "els => els.map(e => e.textContent)")
-        self.assertEqual(len(estados), 8)
+        self.assertEqual(len(estados), 10)
         # A session found outside any project says which tool and which folder.
         suelta = page.locator(".hub-agente", has_text="Ordena las fotos")
         self.assertIn("Claude Code", suelta.text_content())
@@ -141,9 +142,14 @@ class HubTests(unittest.TestCase):
         # Spend and team.
         self.assertEqual(page.locator("#gasto .hub-barras").count(), 2)
         self.assertEqual(page.eval_on_selector_all("#equipo .hub-grupo-t", "els => els.map(e => e.firstChild.textContent)"),
-                         ["Sesiones detectadas", "Claude", "Codex", "Gemini", "Bots de Grok"])
+                         ["Sesiones detectadas", "AGENTES API", "Claude", "Codex", "Gemini", "Bots de Grok"])
+        # Agents that report from outside the PC: tool, task, and a stale "trabajando" turns into ¿colgado?.
+        api = page.locator(".hub-grupo", has_text="AGENTES API")
+        self.assertIn("API · Grok", page.locator(".hub-agente", has_text="Genera ideas de misiones").text_content())
+        self.assertIn("1 activa", api.locator(".hub-grupo-t").text_content())
+        self.assertEqual(api.locator(".hub-fila.c-colgado").count(), 1)
         self.assertIn("1 activa · 1 en espera · 1 cerrada hace poco", page.text_content(".hub-grupo-sesiones .hub-grupo-t"))
-        self.assertEqual(page.locator(".hub-fila").count(), len(FIXTURE["filas"]))
+        self.assertEqual(page.locator(".hub-fila").count(), len(FIXTURE["filas"]) + 2)   # + the 2 cloud agents
         self.assertEqual(page.errors, [])
         # The session survives a reload, and signing out goes back to the login.
         page.reload()
