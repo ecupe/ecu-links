@@ -129,6 +129,7 @@
   .principles li{min-height:0}
 }
 @media (max-width:760px){
+  :root[data-brand="mecu"]{--title-size:clamp(2.1rem,11vw,4.4rem)}
   .s-hero-mark{width:min(60vw,300px)}
   .game-card,.game-about{grid-template-columns:minmax(0,1fr)}
   .principle-no{margin-bottom:0}

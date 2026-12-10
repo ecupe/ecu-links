@@ -503,6 +503,19 @@ class StudioBrowserTests(unittest.TestCase):
                 page.wait_for_function("""() => [...document.querySelectorAll('[data-reveal]')]
                     .every(e => e.classList.contains('is-in'))""", timeout=8000)
 
+    def test_big_titles_never_split_a_word(self):
+        """On narrow phones each word of the big titles stays on one line ("Amen / dano" was a bug).
+        offsetTop ignores the rising animation, so the check does not depend on timing."""
+        script = """() => [...document.querySelectorAll('[data-split] .word')].filter(w => {
+            const tops = new Set([...w.querySelectorAll('.char')].map(c => c.offsetTop));
+            return tops.size > 1; }).map(w => w.textContent)"""
+        for path in PAGES:
+            for width in (270, 300, 375):
+                with self.subTest(page=path or "home", width=width):
+                    page, _ = self.open(path, viewport={"width": width, "height": 800})
+                    self.assertEqual(page.evaluate(script), [])
+                    self.assertLessEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+
     # i. mobile nav -----------------------------------------------------------------
     def test_mobile_navigation_on_studio_home(self):
         page, _ = self.open(STUDIO, viewport={"width": 375, "height": 800})
