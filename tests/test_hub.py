@@ -114,6 +114,9 @@ class HubTests(unittest.TestCase):
         self.assertEqual(len(estados), 10)
         # A session found outside any project says which tool and which folder.
         self.assertIn("Líder técnico · 3 sesiones", page.locator(".hub-agente", has_text="Rediseña el sitio").text_content())
+        # A session under its (active) agent is not repeated in "Ahora", but is listed in Equipo.
+        self.assertEqual(page.locator(".hub-agente", has_text="Sesión de Claude Desktop").count(), 0)
+        self.assertEqual(page.locator(".hub-fila.sub", has_text="Sesión de Claude Desktop").count(), 1)
         suelta = page.locator(".hub-agente", has_text="Ordena las fotos")
         self.assertIn("Claude Code", suelta.text_content())
         self.assertIn("scripts-varios", suelta.text_content())
