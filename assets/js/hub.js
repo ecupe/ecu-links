@@ -539,7 +539,7 @@
   function pintarEquipo(filas) {
     const grupos = new Map();
     // Detected sessions first: they are what is happening right now outside the vault's list.
-    for (const f of filas.filter((x) => x.auto)) {
+    for (const f of filas.filter((x) => x.auto && !x.sub)) {
       const g = f.grupo || "Sesiones detectadas";
       if (!grupos.has(g)) grupos.set(g, []);
     }
@@ -582,9 +582,16 @@
                                 fila.actualizado || datos.actualizado);
     const proyectos = lista(datos.proyectos).filter((p) => p && p.id);
     nombresProyecto = new Map(proyectos.filter((p) => p.nombre).map((p) => [p.id, String(p.nombre)]));
-    pintarPortada(datos, filas);
+    // A detected session that hangs from its agent (auto + sub) is already told by the agent's card.
+    let agente = null;
+    const cubiertas = new Set();
+    for (const f of filas) {
+      if (!f.sub) agente = f;
+      else if (f.auto && agente && agente.grupo === f.grupo && !["espera", "otro"].includes(claseDe(agente))) cubiertas.add(f);
+    }
+    pintarPortada(datos, filas.filter((f) => !cubiertas.has(f)));
     pintarMetricas(datos, filas);
-    const activos = filas.filter((f) => !["espera", "otro"].includes(claseDe(f)))
+    const activos = filas.filter((f) => !["espera", "otro"].includes(claseDe(f)) && !cubiertas.has(f))
       .sort((a, b) => ORDEN[claseDe(a)] - ORDEN[claseDe(b)]);
     $("ahora").innerHTML = activos.length ? activos.map(tarjetaAgente).join("")
       : `<div class="hub-card hub-vacio">Nadie está trabajando ahora. Cuando un agente avise, aparece acá.</div>`;

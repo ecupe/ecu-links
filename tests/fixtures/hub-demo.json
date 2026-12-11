@@ -25,6 +25,8 @@
       "tarea": "Rediseña el sitio estilo Apple y arma el hub privado", "hace": "hace 1 min", "proyecto": "ecu-links", "rama": "rediseno-apple-hub",
       "commit": { "proyecto": "ecu-links", "hash": "a1b2c3d", "asunto": "Nuevo sistema de diseño", "hace": "hace 12 min", "rama": "rediseno-apple-hub" },
       "costoHoy": 3.12, "pendientes": 2 },
+    { "id": "s-demo-claude", "nombre": "Rediseño del sitio", "rol": "Claude Desktop en ecu-links", "grupo": "Claude", "sub": true, "auto": true,
+      "origen": "Claude Desktop", "carpeta": "ecu-links", "estado": "trabajando", "tarea": "Sesión de Claude Desktop", "hace": "recién", "proyecto": "ecu-links", "rama": "" },
     { "id": "claude-tablero", "nombre": "Claude · Tablero", "rol": "Publica el estado en Supabase", "grupo": "Claude", "sub": true, "estado": "trabajando",
       "tarea": "Sube hub_estado cada 5 s con la service_role key guardada en la PC", "hace": "hace 2 min", "proyecto": "equipo-ia-mecu", "rama": "mejoras/firmas-avisos-historia",
       "commit": { "proyecto": "equipo-ia-mecu", "hash": "746fc1e", "asunto": "Guarda la configuración de Obsidian", "hace": "hace 1 h", "rama": "mejoras/firmas-avisos-historia" },
