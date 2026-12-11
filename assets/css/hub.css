@@ -144,6 +144,32 @@
 .hub-tareas li.hecho i{background:var(--ok);box-shadow:none}
 .hub-pend li small{margin-inline-start:6px;color:var(--ink-3);font-weight:600}
 .hub-mas{margin-top:10px;font-size:14px}
+/* Notes of a project (its Docs folder), drawn like the local board's map */
+.hub-notas{margin-top:4px}
+.hub-mapa{display:block;width:100%;height:auto;max-height:150px;border-radius:12px;background:rgba(var(--tint),.03)}
+.hub-mapa line{stroke:rgba(var(--tint),.18);stroke-width:.6}
+.hub-mapa circle{fill:var(--accent);opacity:.85}
+.hub-mapa circle:hover{opacity:1;stroke:var(--ink);stroke-width:1}
+.hub-notas-pie{margin-top:6px;font-size:12.5px}
+
+/* The Obsidian vault */
+.hub-obs-top{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:14px}
+.hub-obs-nombre{font:700 1.4rem/1.15 var(--display);letter-spacing:-.03em}
+.hub-obs-acciones{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.hub-obs-solo{color:var(--ink-3);font-size:12px}
+.hub-obs-cifras{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:18px}
+.hub-obs-cifra{display:flex;flex-direction:column;gap:4px;padding:14px 16px;border-radius:var(--radius-sm);background:rgba(var(--tint),.05)}
+.hub-obs-cifra b{font:700 1.7rem/1 var(--display);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.hub-obs-cifra span{color:var(--ink-3);font:600 13px/1.2 var(--body)}
+.hub-obs-recientes{display:grid;gap:6px}
+.hub-obs-recientes li{display:flex;align-items:baseline;gap:10px;min-width:0;font-size:14.5px}
+.hub-obs-recientes .t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.hub-obs-recientes small{color:var(--ink-3);white-space:nowrap}
+.hub-obs-recientes .cuando{margin-inline-start:auto;flex:none;color:var(--ink-3);font-size:12.5px}
+@media not ((hover:hover) and (pointer:fine)){
+  .hub-obs-acciones{display:none}
+}
+
 .hub-p-gasto{display:flex;gap:18px;margin-top:auto;padding-top:14px;color:var(--ink-3);font-size:13px}
 .hub-p-gasto b{color:var(--ink);font-weight:700}
 
@@ -185,6 +211,7 @@
   .hub-fila .tarea .hub-chip{display:none}
 }
 @media (max-width:640px){
+  .hub-obs-cifras{grid-template-columns:repeat(2,minmax(0,1fr))}
   .hub-metricas{grid-template-columns:repeat(2,minmax(0,1fr))}
   .hub-user{display:none}
   .hub-live{padding:6px 10px;font-size:12px}

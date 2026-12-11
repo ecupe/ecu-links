@@ -5,6 +5,13 @@
   "unity": true,
   "conteos": { "trabajando": 4, "termino": 2, "colgado": 1, "bloqueado": 1, "sinTrabajar": 5 },
   "gasto": { "hoy": 7.84, "semana": 41.2 },
+  "obsidian": { "nombre": "MECU Interactive", "existe": true, "notas": 58, "agentes": 22, "proyectos": 5, "pendientes": 2,
+    "editada": "hace 41 h", "abrir": "obsidian://open?vault=MECU%20Interactive",
+    "recientes": [ { "titulo": "Wanderbud", "carpeta": "Proyectos", "hace": "hace 41 h" },
+                   { "titulo": "Codex", "carpeta": "Agentes", "hace": "hace 2 días" } ] },
+  "pendientes": { "value": [
+    { "texto": "Elegir el nombre final del estudio en Steam", "hecho": false, "agentes": ["claude-lead"], "archivo": "Pendientes.md", "linea": 3 },
+    { "texto": "Renovar el dominio", "hecho": true, "agentes": [], "archivo": "Pendientes.md", "linea": 4 } ] },
   "filas": [
     { "id": "api-groknube", "nombre": "Grok nube", "rol": "API · Grok", "grupo": "AGENTES API", "auto": true, "origen": "API · Grok",
       "estado": "espera", "tarea": "Aviso viejo desde la PC", "hace": "hace 5 min", "proyecto": "", "rama": "" },
@@ -45,6 +52,12 @@
   ],
   "proyectos": [
     { "id": "Wanderbud", "tipo": "juego", "motor": "Unity", "diarios": 3, "unity": true,
+      "notas": { "hayDocs": true, "total": 9, "enlacesTotal": 8,
+        "nodos": [ {"nombre":"Wanderbud","ruta":"Wanderbud.md","enlaces":4}, {"nombre":"Mecánicas","ruta":"Diseño/Mecánicas.md","enlaces":3},
+                   {"nombre":"Cámara","ruta":"Diseño/Cámara.md","enlaces":2}, {"nombre":"Arte","ruta":"Arte.md","enlaces":2},
+                   {"nombre":"Música","ruta":"Música.md","enlaces":1}, {"nombre":"Niveles","ruta":"Niveles.md","enlaces":2},
+                   {"nombre":"Bugs","ruta":"Bugs.md","enlaces":1}, {"nombre":"Ideas","ruta":"Ideas.md","enlaces":1} ],
+        "enlaces": { "value": [ [0,1], [0,2], [0,3], [0,5], [1,2], [1,5], [3,4], [5,6] ] } },
       "git": { "rama": "main", "cambios": 4, "adelante": 1, "atras": 0, "remoto": "https://github.com/ecupe/wanderbud", "firma": "main@1234abc",
         "commits": [
           { "hash": "1234abc", "autor": "ecupe", "asunto": "Movimiento con inercia", "hace": "hace 40 min", "agentes": ["codex"] },

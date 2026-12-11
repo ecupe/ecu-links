@@ -134,6 +134,20 @@ class HubTests(unittest.TestCase):
         self.assertIn("ARI 3D", page.text_content("#pendientes"))
         self.assertIn("ARI 3D", page.locator(".hub-agente", has_text="Terminó el shader del agua").text_content())
         self.assertIn("Probar la reconexión", page.text_content("#pendientes"))
+        # Pendientes.md of the vault: open ones only, under "General".
+        self.assertIn("Elegir el nombre final del estudio en Steam", page.text_content("#pendientes"))
+        self.assertNotIn("Renovar el dominio", page.text_content("#pendientes"))
+        self.assertIn("General", page.locator("#pendientes li", has_text="Steam").text_content())
+        # The Obsidian vault card, and the note map of a project's Docs folder.
+        self.assertTrue(page.is_visible("#obsidian-sec"))
+        self.assertIn("58", page.text_content("#obsidian .hub-obs-cifras"))
+        self.assertEqual(page.locator("#obsidian .hub-obs-recientes li").count(), 2)
+        self.assertTrue(page.locator("#obsidian a.hub-obs-abrir").get_attribute("href").startswith("obsidian://"))
+        wander = page.locator(".hub-proyecto[data-proyecto=Wanderbud]")
+        self.assertIn("9 notas · 8 enlaces", wander.locator(".hub-notas h4").text_content())
+        self.assertEqual(wander.locator(".hub-mapa circle").count(), 8)
+        self.assertEqual(wander.locator(".hub-mapa line").count(), 8)
+        self.assertIn("Se dibujan las 8", wander.text_content())
         # Filter by type.
         page.click("#tipos button[data-tipo=plugin]")
         self.assertEqual(page.eval_on_selector_all(".hub-proyecto", "els => els.map(e => e.dataset.proyecto)"), ["mecu-blender-addon"])

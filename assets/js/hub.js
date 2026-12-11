@@ -325,6 +325,121 @@
     return `<div class="hub-tareas"><h4>Tareas <small>${hechas}/${tareas.length} hechas</small></h4><ul>${items}</ul></div>`;
   }
 
+  /* ---------- notas de cada proyecto (carpeta Docs) y la bóveda de Obsidian ---------- */
+
+  // Same layout as the local board's note map: linked notes pull together, the rest spread out,
+  // and the same data always gives the same drawing.
+  const MAPA_W = 300, MAPA_H = 130;
+  function acomodar(n, enlaces) {
+    const x = new Float64Array(n), y = new Float64Array(n);
+    if (n === 0) return { x, y };
+    if (n === 1) { x[0] = MAPA_W / 2; y[0] = MAPA_H / 2; return { x, y }; }
+    const R = Math.min(MAPA_W, MAPA_H) / 2;
+    for (let i = 0; i < n; i++) {
+      const r = R * Math.sqrt((i + 0.5) / n), a = i * 2.39996323;
+      x[i] = r * Math.cos(a); y[i] = r * Math.sin(a);
+    }
+    const k = Math.sqrt(MAPA_W * MAPA_H / n) * 0.55;
+    const dx = new Float64Array(n), dy = new Float64Array(n);
+    const pasos = n > 80 ? 160 : 240;
+    let t = Math.min(MAPA_W, MAPA_H) / 6;
+    for (let s = 0; s < pasos; s++) {
+      dx.fill(0); dy.fill(0);
+      for (let i = 0; i < n; i++) {
+        for (let j = i + 1; j < n; j++) {
+          let ex = x[i] - x[j], ey = y[i] - y[j];
+          let d2 = ex * ex + ey * ey;
+          if (d2 < 0.01) { ex = 0.1 + (i % 3) * 0.05; ey = 0.1; d2 = ex * ex + ey * ey; }
+          const f = k * k / d2;
+          dx[i] += ex * f; dy[i] += ey * f; dx[j] -= ex * f; dy[j] -= ey * f;
+        }
+      }
+      for (const [a, b] of enlaces) {
+        const ex = x[a] - x[b], ey = y[a] - y[b];
+        const f = Math.sqrt(ex * ex + ey * ey) / k;
+        dx[a] -= ex * f; dy[a] -= ey * f; dx[b] += ex * f; dy[b] += ey * f;
+      }
+      for (let i = 0; i < n; i++) {
+        dx[i] -= x[i] * 0.12; dy[i] -= y[i] * 0.12;
+        const m = Math.sqrt(dx[i] * dx[i] + dy[i] * dy[i]) || 1;
+        const paso = Math.min(m, t);
+        x[i] += dx[i] / m * paso; y[i] += dy[i] / m * paso;
+      }
+      t *= 0.975;
+    }
+    const pad = 10;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let i = 0; i < n; i++) {
+      if (x[i] < x0) x0 = x[i]; if (x[i] > x1) x1 = x[i];
+      if (y[i] < y0) y0 = y[i]; if (y[i] > y1) y1 = y[i];
+    }
+    const sx = x1 - x0 > 0.001 ? (MAPA_W - 2 * pad) / (x1 - x0) : 0;
+    const sy = y1 - y0 > 0.001 ? (MAPA_H - 2 * pad) / (y1 - y0) : 0;
+    for (let i = 0; i < n; i++) {
+      x[i] = sx ? pad + (x[i] - x0) * sx : MAPA_W / 2;
+      y[i] = sy ? pad + (y[i] - y0) * sy : MAPA_H / 2;
+    }
+    return { x, y };
+  }
+
+  const mapas = new Map();   // project id -> { firma, html }: the layout only runs when the notes change
+  function notasHtml(p) {
+    const notas = p.notas;
+    if (!notas || typeof notas !== "object") return "";
+    if (!notas.hayDocs) return `<p class="hub-notas-pie hub-muted">Sin carpeta Docs.</p>`;
+    const firma = JSON.stringify(notas);
+    const previo = mapas.get(p.id);
+    if (previo && previo.firma === firma) return previo.html;
+    const nodos = lista(notas.nodos).filter(Boolean);
+    const n = nodos.length;
+    const enlaces = lista(notas.enlaces).map(lista)
+      .filter((e) => e.length === 2 && e[0] >= 0 && e[1] >= 0 && e[0] < n && e[1] < n && e[0] !== e[1]);
+    const total = num(notas.total) || n;
+    const totalEnlaces = num(notas.enlacesTotal) || enlaces.length;
+    let html = `<div class="hub-notas"><h4>Notas del proyecto <small>${plural(total, "nota", "notas")} · ${plural(totalEnlaces, "enlace", "enlaces")}</small></h4>`;
+    if (n) {
+      const { x, y } = acomodar(n, enlaces);
+      const grado = nodos.map(() => 0);
+      for (const [a, b] of enlaces) { grado[a]++; grado[b]++; }
+      let svg = `<svg class="hub-mapa" viewBox="0 0 ${MAPA_W} ${MAPA_H}" role="img" aria-label="Mapa de ${plural(n, "nota", "notas")} de ${esc(p.nombre || p.id)}">`;
+      for (const [a, b] of enlaces) svg += `<line x1="${x[a].toFixed(1)}" y1="${y[a].toFixed(1)}" x2="${x[b].toFixed(1)}" y2="${y[b].toFixed(1)}"/>`;
+      nodos.forEach((nd, i) => {
+        const r = (1.8 + Math.min(3.2, Math.sqrt(grado[i]) * 0.85)).toFixed(1);
+        const titulo = `${nd.nombre || nd.ruta || "nota"}${grado[i] ? ` · ${plural(grado[i], "enlace", "enlaces")}` : ""}`;
+        svg += `<circle cx="${x[i].toFixed(1)}" cy="${y[i].toFixed(1)}" r="${r}"><title>${esc(titulo)}</title></circle>`;
+      });
+      html += svg + `</svg>`;
+      if (total > n) html += `<p class="hub-notas-pie hub-muted">Se dibujan las ${n} más enlazadas.</p>`;
+    }
+    html += `</div>`;
+    mapas.set(p.id, { firma, html });
+    return html;
+  }
+
+  function pintarObsidian(o) {
+    const sec = $("obsidian-sec");
+    if (!o || typeof o !== "object") { sec.hidden = true; return; }
+    sec.hidden = false;
+    $("nota-obs").textContent = o.editada ? `Editada ${o.editada}` : "";
+    if (o.existe === false) {
+      $("obsidian").innerHTML = `<p class="hub-muted">No se encontró la bóveda ${esc(o.nombre || "")} en la PC.</p>`;
+      return;
+    }
+    const cifra = (n, uno, muchos) => `<div class="hub-obs-cifra"><b>${num(n)}</b><span>${num(n) === 1 ? uno : muchos}</span></div>`;
+    const recientes = lista(o.recientes).filter((r) => r && r.titulo).slice(0, 6);
+    // obsidian:// only opens on the PC that has the vault, so the button shows on desktops only.
+    const abrir = /^obsidian:\/\//i.test(String(o.abrir || ""))
+      ? `<a class="btn btn-ghost btn-small hub-obs-abrir" href="${esc(o.abrir)}">Abrir en Obsidian</a>
+         <span class="hub-obs-solo">Abre la bóveda en la PC donde está instalada.</span>` : "";
+    $("obsidian").innerHTML = `
+      <div class="hub-obs-top"><div><p class="hub-obs-nombre">${esc(o.nombre || "Bóveda")}</p>
+        <p class="hub-muted">La bóveda del equipo: agentes, proyectos y pendientes.</p></div>
+        <div class="hub-obs-acciones">${abrir}</div></div>
+      <div class="hub-obs-cifras">${cifra(o.notas, "nota", "notas")}${cifra(o.agentes, "agente", "agentes")}${cifra(o.proyectos, "proyecto", "proyectos")}${cifra(o.pendientes, "pendiente", "pendientes")}</div>
+      ${recientes.length ? `<h4>Notas editadas hace poco</h4><ul class="hub-obs-recientes">${recientes.map((r) =>
+        `<li><span class="t">${esc(r.titulo)}</span>${r.carpeta ? `<small>${esc(r.carpeta)}</small>` : ""}<span class="cuando">${esc(r.hace || "")}</span></li>`).join("")}</ul>` : ""}`;
+  }
+
   function pintarProyectos(proyectos, filas) {
     const nombres = new Map(filas.map((f) => [f.id, f.nombre || f.id]));
     const conTipo = proyectos.map((p) => Object.assign({ _t: tipoDe(p) }, p));
@@ -354,6 +469,7 @@
           <div class="hub-p-top"><h3>${esc(p.nombre || p.id)}</h3><div class="hub-chips">${chips.join("")}</div></div>
           <p class="hub-p-estado">${activos.length ? activos.map((f) => `<span class="c-${claseDe(f)}"><i class="hub-punto"></i>${esc(f.nombre)}</span>`).join("") : `<span class="hub-muted">Sin agentes trabajando acá</span>`}</p>
           ${gitHtml(p.git, nombres)}
+          ${notasHtml(p)}
           ${tareasHtml(p, nombres)}
           ${gasto}
         </article>`;
@@ -363,9 +479,14 @@
     $("proyectos").innerHTML = html;
   }
 
-  function pintarPendientes(proyectos, filas) {
+  function pintarPendientes(proyectos, filas, generales) {
     const nombres = new Map(filas.map((f) => [f.id, f.nombre || f.id]));
     const items = [];
+    // Pendientes.md of the vault: the team's general list, first.
+    for (const t of lista(generales)) {
+      const texto = typeof t === "string" ? t : t && t.texto;
+      if (texto && !(t && t.hecho)) items.push({ proyecto: "General", texto, agentes: lista(t && t.agentes) });
+    }
     for (const p of proyectos) {
       for (const t of lista(p.tareas)) {
         if (t && t.texto && !t.hecho) items.push({ proyecto: p.nombre || p.id, texto: t.texto, agentes: lista(t.agentes) });
@@ -462,7 +583,8 @@
       : `<div class="hub-card hub-vacio">Nadie está trabajando ahora. Cuando un agente avise, aparece acá.</div>`;
     $("nota-ahora").textContent = activos.length ? plural(activos.length, "agente activo", "agentes activos") : "";
     pintarProyectos(proyectos, filas);
-    pintarPendientes(proyectos, filas);
+    pintarPendientes(proyectos, filas, datos.pendientes);
+    pintarObsidian(datos.obsidian);
     pintarGasto(datos, proyectos, filas);
     pintarEquipo(filas);
     reloj();
