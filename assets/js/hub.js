@@ -256,6 +256,13 @@
       + `<div class="hub-metrica dinero"><b>${esc(dinero(g.semana))}</b><span>gasto 7 días</span></div>`;
   }
 
+  // "programador · 3 sesiones" when the board says how many live sessions the agent has.
+  function rolDe(f) {
+    const n = num(f.sesiones);
+    const base = f.rol || f.origen || "";
+    return n > 0 ? `${base}${base ? " · " : ""}${plural(n, "sesión", "sesiones")}` : base;
+  }
+
   function tarjetaAgente(f) {
     const c = claseDe(f);
     const chips = [];
@@ -274,7 +281,7 @@
     return `<article class="hub-agente c-${c}">
       <div class="hub-estado"><i class="hub-punto"></i>${esc(NOMBRE[c])}<span>${esc(f.hace || "")}</span></div>
       <h3>${esc(f.nombre || f.id)}</h3>
-      <p class="hub-rol">${esc(f.rol || "")}</p>
+      <p class="hub-rol">${esc(rolDe(f))}</p>
       ${f.tarea ? `<p class="hub-tarea">${esc(f.tarea)}</p>` : ""}
       ${chips.length ? `<div class="hub-chips">${chips.join("")}</div>` : ""}
       ${commit}
@@ -556,7 +563,7 @@
         h += `<div class="hub-fila c-${c}${f.sub ? " sub" : ""}">
           <i class="hub-punto"></i>
           <span class="nombre">${esc(f.nombre || f.id)}</span>
-          <span class="rol">${esc(f.rol || f.origen || "")}</span>
+          <span class="rol">${esc(rolDe(f))}</span>
           <span class="tarea">${f.rama ? `<span class="hub-chip rama">${esc(f.rama)}</span>` : ""}${esc(f.tarea || (f.carpeta ? `${NOMBRE[c]} en ${f.carpeta}` : NOMBRE[c]))}</span>
           <span class="costo">${num(f.costoHoy) ? esc(dinero(f.costoHoy)) : ""}</span>
           <span class="hace">${esc(f.hace || "")}</span>
