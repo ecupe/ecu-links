@@ -113,6 +113,7 @@ class HubTests(unittest.TestCase):
         estados = page.eval_on_selector_all(".hub-agente .hub-estado", "els => els.map(e => e.textContent)")
         self.assertEqual(len(estados), 10)
         # A session found outside any project says which tool and which folder.
+        self.assertIn("Líder técnico · 3 sesiones", page.locator(".hub-agente", has_text="Rediseña el sitio").text_content())
         suelta = page.locator(".hub-agente", has_text="Ordena las fotos")
         self.assertIn("Claude Code", suelta.text_content())
         self.assertIn("scripts-varios", suelta.text_content())
