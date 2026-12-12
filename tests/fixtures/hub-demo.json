@@ -61,6 +61,13 @@
                    {"nombre":"Bugs","ruta":"Bugs.md","enlaces":1}, {"nombre":"Ideas","ruta":"Ideas.md","enlaces":1} ],
         "enlaces": { "value": [ [0,1], [0,2], [0,3], [0,5], [1,2], [1,5], [3,4], [5,6] ] } },
       "git": { "rama": "main", "cambios": 4, "adelante": 1, "atras": 0, "remoto": "https://github.com/ecupe/wanderbud", "firma": "main@1234abc",
+        "sensibles": 1,
+        "archivos": [
+          { "ruta": "Assets/Scripts/Jugador/Movimiento.cs", "estado": "modificado", "mas": 42, "menos": 7 },
+          { "ruta": "Assets/Scripts/UI/MenuPausa.cs", "estado": "nuevo", "mas": 88, "menos": 0 },
+          { "ruta": "Assets/Arte/portada.png", "estado": "modificado", "binario": true },
+          { "ruta": ".env", "estado": "nuevo", "sensible": true }
+        ],
         "commits": [
           { "hash": "1234abc", "autor": "ecupe", "asunto": "Movimiento con inercia", "hace": "hace 40 min", "agentes": ["codex"] },
           { "hash": "5678def", "autor": "ecupe", "asunto": "Menú de pausa", "hace": "hace 3 h", "agentes": { "value": ["claude-lead"] } }

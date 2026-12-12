@@ -180,6 +180,61 @@ class HubTests(unittest.TestCase):
         page.reload()
         page.wait_for_function("document.body.dataset.view === 'login'")
 
+    def test_project_view_and_commit_request_in_demo(self):
+        page = self.page(self.context(), self.url + HUB + "?demo")
+        self.login(page)
+        page.wait_for_function("document.body.dataset.view === 'tablero'")
+        page.click(".hub-proyecto[data-proyecto=Wanderbud] [data-entrar]")
+        self.assertTrue(page.evaluate("document.body.classList.contains('hub-en-proyecto')"))
+        self.assertTrue(page.evaluate("location.hash === '#proyecto=Wanderbud'"))
+        self.assertTrue(page.is_hidden("#proyectos"))
+        self.assertTrue(page.is_visible("#vista"))
+        self.assertEqual(page.text_content("#v-nombre"), "Wanderbud")
+        # Every uncommitted file with its lines; the .env is listed but never goes.
+        self.assertEqual(page.locator(".hub-archivo").count(), 4)
+        self.assertEqual(page.locator(".hub-archivo.sensible").count(), 1)
+        self.assertIn("+42", page.locator(".hub-archivo", has_text="Movimiento.cs").text_content())
+        self.assertIn("binario", page.locator(".hub-archivo", has_text="portada.png").text_content())
+        self.assertIn("Van 3 archivos", page.text_content("#v-aviso"))
+        self.assertEqual(page.text_content("#v-push"), "Commit y push a main")
+        self.assertIn("Cambios en 3 archivos", page.get_attribute("#v-msj", "placeholder"))
+        # The latest commits and branches, bigger, on the side.
+        self.assertEqual(page.locator("#v-lado .hub-git li").count(), 4)
+        # Cancelling the confirmation sends nothing.
+        page.click("#v-push")
+        self.assertTrue(page.is_visible("#hoja-push"))
+        self.assertIn("subir a origin", page.text_content("#push-txt"))
+        page.click("#hoja-push button[value=no]")
+        self.assertEqual(page.text_content("#v-res"), "")
+        # Confirmed: the request goes, the (pretend) PC takes it and answers.
+        page.fill("#v-msj", "Movimiento y menú de pausa")
+        page.click("#v-push")
+        page.click("#push-ok")
+        page.wait_for_function("document.getElementById('v-res').textContent.includes('Esperando')")
+        self.assertTrue(page.is_disabled("#v-push"))
+        page.wait_for_function("document.getElementById('v-res').classList.contains('ok')", timeout=15000)
+        self.assertIn("subido a origin/main (3 archivos)", page.text_content("#v-res"))
+        self.assertEqual(page.input_value("#v-msj"), "")
+        # Back to the board, and a link opens a project directly.
+        page.click("#v-volver")
+        self.assertTrue(page.is_visible("#proyectos"))
+        self.assertEqual(page.evaluate("location.hash"), "")
+        page.goto(self.url + HUB + "?demo#proyecto=ARI3D")
+        page.wait_for_function("document.body.classList.contains('hub-en-proyecto')")
+        self.assertIn("Todo commiteado", page.text_content("#v-cambios"))
+        self.assertTrue(page.is_hidden("#v-caja"))
+        page.keyboard.press("Escape")
+        self.assertTrue(page.is_visible("#proyectos"))
+        self.assertEqual(page.errors, [])
+
+    def test_project_view_buttons_off_when_the_pc_is_off(self):
+        page = self.page(self.context(), self.url + HUB + "?demo=apagada#proyecto=Wanderbud")
+        self.login(page)
+        page.wait_for_function("document.body.classList.contains('hub-en-proyecto')")
+        self.assertTrue(page.is_disabled("#v-commit"))
+        self.assertTrue(page.is_disabled("#v-push"))
+        self.assertIn("La PC está apagada", page.text_content("#v-aviso"))
+
     def test_project_type_detection(self):
         page = self.page(self.context(), self.url + HUB + "?demo")
         cases = {
@@ -309,6 +364,12 @@ class HubTests(unittest.TestCase):
                 route.fulfill(status=200, headers=cors, content_type="application/json", body=json.dumps(user))
             elif "/auth/v1/logout" in url:
                 route.fulfill(status=204, headers=cors)
+            elif "/rest/v1/rpc/hub_pedir_git" in url:
+                calls.append("rpc " + (request.post_data or ""))
+                route.fulfill(status=200, headers=cors, content_type="application/json", body="7")
+            elif "/rest/v1/hub_pedidos" in url:
+                route.fulfill(status=200, headers=cors, content_type="application/json", body=json.dumps(
+                    {"estado": "ok", "resultado": "Commit abc1234 en main con 3 archivos.", "hash": "abc1234"}))
             elif "/rest/v1/hub_estado" in url:
                 accept = request.headers.get("accept", "")
                 if "vnd.pgrst.object" in accept:
@@ -358,6 +419,28 @@ class HubTests(unittest.TestCase):
         page.wait_for_function("document.body.dataset.view === 'tablero'")
         page.click("#salir")
         page.wait_for_function("document.body.dataset.view === 'login'")
+        self.assertEqual(page.errors, [])
+
+    def test_supabase_commit_request_goes_through_the_rpc(self):
+        fresh = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 20))
+        context, calls = self.supabase_context([{"datos": FIXTURE, "actualizado": fresh}])
+        page = self.page(context, SITE + HUB + "#proyecto=Wanderbud")
+        self.login(page, "dev@mecu.test", "correcta")
+        page.wait_for_function("document.body.classList.contains('hub-en-proyecto')")
+        page.fill("#v-msj", "Desde el hub")
+        page.click("#v-commit")
+        page.click("#push-ok")
+        page.wait_for_function("document.getElementById('v-res').classList.contains('ok')", timeout=15000)
+        rpc = [json.loads(c[4:]) for c in calls if c.startswith("rpc ")]
+        self.assertEqual(len(rpc), 1)
+        self.assertEqual(rpc[0]["p_proyecto"], "Wanderbud")
+        self.assertEqual(rpc[0]["p_accion"], "commit")
+        self.assertEqual(rpc[0]["p_mensaje"], "Desde el hub")
+        self.assertEqual(rpc[0]["p_rama"], "main")
+        # Only what the page showed, and never the file that may hold keys.
+        self.assertEqual(rpc[0]["p_archivos"], ["Assets/Scripts/Jugador/Movimiento.cs", "Assets/Scripts/UI/MenuPausa.cs",
+                                                 "Assets/Arte/portada.png"])
+        self.assertIn("Commit abc1234", page.text_content("#v-res"))
         self.assertEqual(page.errors, [])
 
     def test_supabase_user_without_access(self):

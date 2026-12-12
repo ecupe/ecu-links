@@ -472,13 +472,14 @@
         chips.push(`<span class="hub-chip">${plural(num(p.diarios), "diario", "diarios")}</span>`);
         const gasto = (p.gastoHoy != null || p.gasto7d != null)
           ? `<div class="hub-p-gasto"><span>Hoy <b>${esc(dinero(p.gastoHoy))}</b></span><span>7 días <b>${esc(dinero(p.gasto7d))}</b></span></div>` : "";
-        html += `<article class="hub-proyecto" data-proyecto="${esc(p.id)}">
+        html += `<article class="hub-proyecto" data-proyecto="${esc(p.id)}" tabindex="0" title="Entrar a ${esc(p.nombre || p.id)}: cambios, commits y notas">
           <div class="hub-p-top"><h3>${esc(p.nombre || p.id)}</h3><div class="hub-chips">${chips.join("")}</div></div>
           <p class="hub-p-estado">${activos.length ? activos.map((f) => `<span class="c-${claseDe(f)}"><i class="hub-punto"></i>${esc(f.nombre)}</span>`).join("") : `<span class="hub-muted">Sin agentes trabajando acá</span>`}</p>
           ${gitHtml(p.git, nombres)}
           ${notasHtml(p)}
           ${tareasHtml(p, nombres)}
           ${gasto}
+          <button class="btn btn-small hub-push hub-entrar" type="button" data-entrar="${esc(p.id)}">Entrar →</button>
         </article>`;
       }
       html += `</div></div>`;
@@ -602,7 +603,259 @@
     pintarGasto(datos, proyectos, filas);
     pintarEquipo(filas);
     reloj();
+    pintarVista();
   }
+
+  /* ---------- un proyecto por dentro: archivos sin commitear, commit y push ---------- */
+
+  // Lo pide el hub y lo hace la PC: hub_pedir_git deja el pedido en Supabase, el tablero lo toma.
+  let vistaId = "";
+  let pedido = null;   // { id, proyecto, push, estado, resultado }
+  const LETRA = { modificado: "M", nuevo: "N", borrado: "B", renombrado: "R", conflicto: "!" };
+  const ESTADO_ARCH = { modificado: "Modificado", nuevo: "Nuevo", borrado: "Borrado", renombrado: "Renombrado", conflicto: "En conflicto" };
+
+  function datosActuales() { return ultimo && ultimo.datos && typeof ultimo.datos === "object" ? ultimo.datos : {}; }
+  function proyectoVista() {
+    return vistaId ? lista(datosActuales().proyectos).find((p) => p && p.id === vistaId) || null : null;
+  }
+  function pcApagada() { return body.classList.contains("hub-viejo"); }
+
+  function abrirProyecto(id, sinHistoria) {
+    if (!id || !lista(datosActuales().proyectos).some((p) => p && p.id === id)) return;
+    if (vistaId !== id) { $("v-msj").value = ""; if (!pedido || pedido.proyecto !== id) mostrarPedido(null); }
+    vistaId = id;
+    body.classList.add("hub-en-proyecto");
+    $("vista").hidden = false;
+    const hash = "#proyecto=" + encodeURIComponent(id);
+    if (!sinHistoria && location.hash !== hash) history.pushState(null, "", location.pathname + location.search + hash);
+    pintarVista();
+    window.scrollTo({ top: 0 });
+    $("v-volver").focus({ preventScroll: true });
+  }
+
+  function cerrarProyecto(sinHistoria) {
+    if (!vistaId) return;
+    const id = vistaId;
+    vistaId = "";
+    body.classList.remove("hub-en-proyecto");
+    $("vista").hidden = true;
+    if (!sinHistoria && location.hash.startsWith("#proyecto=")) history.pushState(null, "", location.pathname + location.search);
+    requestAnimationFrame(() => {
+      const t = [...document.querySelectorAll("#proyectos [data-proyecto]")].find((x) => x.dataset.proyecto === id);
+      if (t) { t.scrollIntoView({ block: "center" }); t.focus({ preventScroll: true }); }
+    });
+  }
+
+  function desdeEnlace() {
+    if (!ultimo) return;
+    const m = location.hash.match(/^#proyecto=(.+)$/);
+    if (m) abrirProyecto(decodeURIComponent(m[1]), true);
+    else if (vistaId) cerrarProyecto(true);
+  }
+
+  function archivoHtml(a) {
+    const corte = a.ruta.lastIndexOf("/");
+    const dir = corte >= 0 ? a.ruta.slice(0, corte + 1) : "";
+    let lineas = "<span></span>";
+    if (a.sensible) lineas = `<span class="hub-chip" title="Puede tener claves: no se muestra ni se sube">Con claves · queda afuera</span>`;
+    else if (a.binario) lineas = `<span class="hub-lineas">binario</span>`;
+    else if (a.mas != null) lineas = `<span class="hub-lineas"><span class="m">+${num(a.mas)}</span> <span class="q">−${num(a.menos)}</span></span>`;
+    return `<li class="hub-archivo e-${esc(a.estado)}${a.sensible ? " sensible" : ""}" title="${esc(ESTADO_ARCH[a.estado] || a.estado)}">
+      <span class="hub-letra">${LETRA[a.estado] || "·"}</span>
+      <span class="hub-ruta">${dir ? `<small>${esc(dir)}</small>` : ""}${esc(a.ruta.slice(corte + 1))}${a.antes ? ` <small>← ${esc(a.antes)}</small>` : ""}</span>
+      ${lineas}</li>`;
+  }
+
+  function cambiosHtml(p) {
+    const g = p.git && typeof p.git === "object" ? p.git : null;
+    if (!g) return `<h3>Cambios</h3><p class="hub-muted hub-sin-git">Sin git en la carpeta.</p>`;
+    const arch = lista(g.archivos).filter((a) => a && a.ruta);
+    const total = num(g.cambios) || arch.length;
+    const sync = [];
+    if (num(g.adelante)) sync.push(`↑${num(g.adelante)}`);
+    if (num(g.atras)) sync.push(`↓${num(g.atras)}`);
+    const remoto = enlaceSeguro(g.remoto);
+    let h = `<div class="hub-v-git"><span class="hub-chip rama">${esc(g.rama || "?")}</span>
+      ${sync.length ? `<span class="hub-chip" title="Sin subir ↑ · Por bajar ↓">${sync.join(" ")}</span>` : ""}
+      ${remoto ? `<a class="hub-link" href="${esc(remoto)}" target="_blank" rel="noopener noreferrer">Repo ↗</a>` : ""}</div>`;
+    h += `<h3>Cambios sin commitear <small>${total ? plural(total, "archivo", "archivos") : ""}</small></h3>`;
+    if (!total) return h + `<p class="hub-todo-ok">Todo commiteado.${num(g.adelante) ? ` Quedan ${plural(num(g.adelante), "commit", "commits")} sin subir.` : ""}</p>`;
+    if (!arch.length) return h + `<p class="hub-muted">El tablero de la PC todavía no manda el detalle de los archivos.</p>`;
+    h += `<ul class="hub-archivos">${arch.map(archivoHtml).join("")}</ul>`;
+    if (total > arch.length) h += `<p class="hub-muted hub-mas">Se ven ${arch.length} de ${total}. El commit lleva todos, menos los que pueden tener claves.</p>`;
+    return h;
+  }
+
+  function sugerencia(arch) {
+    const ok = arch.filter((a) => !a.sensible);
+    const nombre = (a) => a.ruta.slice(a.ruta.lastIndexOf("/") + 1);
+    if (ok.length === 1) return (ok[0].estado === "nuevo" ? "Agrega " : ok[0].estado === "borrado" ? "Borra " : "Actualiza ") + nombre(ok[0]);
+    return `Cambios en ${ok.length} archivos: ${ok.slice(0, 3).map(nombre).join(", ")}${ok.length > 3 ? "…" : ""}`;
+  }
+
+  const pedidoAbierto = () => !!(pedido && ["enviando", "pendiente", "en_curso"].includes(pedido.estado));
+
+  function actualizarCaja(p) {
+    const g = p.git && typeof p.git === "object" ? p.git : null;
+    const arch = g ? lista(g.archivos).filter((a) => a && a.ruta) : [];
+    const total = g ? num(g.cambios) || arch.length : 0;
+    const sensibles = arch.filter((a) => a.sensible).length;
+    const van = Math.max(0, total - sensibles);
+    const conPedido = pedido && pedido.proyecto === p.id;
+    $("v-caja").hidden = !g || (!total && !conPedido);
+    if ($("v-caja").hidden) return;
+    $("v-msj").placeholder = total ? sugerencia(arch) : "";
+    const rama = String(g.rama || "");
+    const apagada = pcApagada();
+    $("v-aviso").textContent = apagada ? "La PC está apagada: los botones vuelven cuando el tablero publique."
+      : !total ? "" : van ? `Van ${plural(van, "archivo", "archivos")}${sensibles ? ` · ${sensibles} con claves quedan afuera` : ""}`
+      : "Solo hay archivos que pueden tener claves: no se commitean desde acá.";
+    $("v-push").textContent = `Commit y push a ${rama || "la rama"}`;
+    const no = apagada || pedidoAbierto() || !van || !rama || rama === "HEAD suelta";
+    $("v-commit").disabled = no;
+    $("v-push").disabled = no || !g.remoto;
+  }
+
+  function ladoHtml(p, nombres) {
+    let h = "";
+    const g = p.git && typeof p.git === "object" ? p.git : null;
+    if (g) {
+      const commits = lista(g.commits).filter(Boolean);
+      const ramas = lista(g.ramas).filter(Boolean);
+      h += `<div class="hub-card"><h3>Últimos commits</h3><div class="hub-git">`;
+      h += commits.length ? `<ul>${commits.map((c) => {
+        const ag = lista(c.agentes);
+        const quien = ag.length ? ag.map((a) => nombres.get(a) || a).join(", ") : (c.autor || "");
+        return `<li>${avatar(ag[0], nombres)}<span class="que" title="${esc(c.asunto)}"><code>${esc(c.hash)}</code> ${esc(c.asunto)}${quien ? ` <small>· ${esc(quien)}</small>` : ""}</span><span class="cuando">${esc(c.hace || "")}</span></li>`;
+      }).join("")}</ul>` : `<p class="hub-muted">Todavía no hay commits.</p>`;
+      if (ramas.length) {
+        h += `<h4>Ramas</h4><ul>${ramas.map((r) => `<li>${avatar(r.agente, nombres)}<span class="que"><code>${esc(r.nombre)}</code>${r.actual ? " <small>· actual</small>" : ""} <small>${esc(r.asunto || "")}</small></span><span class="cuando">${esc(r.hace || "")}</span></li>`).join("")}</ul>`;
+      }
+      h += `</div></div>`;
+    }
+    const notas = notasHtml(p);
+    if (notas) h += `<div class="hub-card">${notas}</div>`;
+    const tareas = tareasHtml(p, nombres);
+    if (tareas) h += `<div class="hub-card">${tareas}</div>`;
+    return h;
+  }
+
+  function pintarVista() {
+    if (!vistaId) return;
+    const p = proyectoVista();
+    if (!p) { cerrarProyecto(); return; }
+    const filas = lista(datosActuales().filas).filter((f) => f && (f.id || f.nombre));
+    const nombres = new Map(filas.map((f) => [f.id, f.nombre || f.id]));
+    const t = tipoDe(p);
+    const chips = [`<span class="hub-chip tipo t-${t.tipo}">${TIPOS[t.tipo].uno}${t.deducido ? " ·?" : ""}</span>`];
+    if (p.motor) chips.push(`<span class="hub-chip">${esc(p.motor)}</span>`);
+    if (p.unity) chips.push(`<span class="hub-chip c-trabajando">Unity abierto</span>`);
+    if (p.gasto7d != null) chips.push(`<span class="hub-chip">${esc(dinero(p.gasto7d))} en 7 días</span>`);
+    const activos = filas.filter((f) => f.proyecto === p.id && ["trabajando", "bloqueado", "colgado", "termino"].includes(claseDe(f)));
+    const cab = `<div class="hub-v-titulo"><h2 id="v-nombre">${esc(p.nombre || p.id)}</h2><div class="hub-chips">${chips.join("")}</div></div>
+      <p class="hub-p-estado">${activos.length ? activos.map((f) => `<span class="c-${claseDe(f)}"><i class="hub-punto"></i>${esc(f.nombre)} · ${esc(NOMBRE[claseDe(f)].toLowerCase())}</span>`).join("") : `<span class="hub-muted">Sin agentes trabajando acá</span>`}</p>`;
+    // Solo se reescribe lo que cambió: así no se pierde la posición de la lista.
+    const poner = (el, html) => { if (el._html !== html) { el.innerHTML = html; el._html = html; } };
+    poner($("v-cab"), cab);
+    poner($("v-cambios"), cambiosHtml(p));
+    poner($("v-lado"), ladoHtml(p, nombres));
+    actualizarCaja(p);
+  }
+
+  function mostrarPedido(pd) {
+    pedido = pd;
+    const r = $("v-res");
+    if (!pd) { r.textContent = ""; r.className = "hub-commit-res"; return; }
+    const txt = {
+      enviando: "Mandando el pedido…",
+      pendiente: "Pedido enviado. Esperando a que la PC lo tome…",
+      en_curso: pd.push ? "La PC está haciendo el commit y subiéndolo…" : "La PC está haciendo el commit…",
+    }[pd.estado];
+    r.className = "hub-commit-res " + (pd.estado === "ok" ? "ok" : ["error", "vencido"].includes(pd.estado) ? "mal" : "espera");
+    r.textContent = txt || pd.resultado || (pd.estado === "ok" ? "Listo." : "No se pudo.");
+    const p = proyectoVista();
+    if (p) actualizarCaja(p);
+  }
+
+  function confirmar(texto, boton) {
+    const h = $("hoja-push");
+    $("push-txt").textContent = texto;
+    $("push-ok").textContent = boton;
+    return new Promise((resolve) => {
+      h.addEventListener("close", () => resolve(h.returnValue === "si"), { once: true });
+      h.returnValue = "";
+      h.showModal();
+      $("push-ok").focus();
+    });
+  }
+
+  function traducirPedido(e) {
+    const m = String((e && e.message) || e || "");
+    if (/Failed to fetch|NetworkError/i.test(m)) return "No hay conexión con Supabase. Probá de nuevo en un rato.";
+    if (/hub_pedir_git|function .* does not exist|PGRST202/i.test(m)) return "Falta preparar Supabase para los commits (hub/pedidos_git.sql del tablero).";
+    return m || "No se pudo mandar el pedido.";
+  }
+
+  async function pedirGit(push) {
+    const p = proyectoVista();
+    if (!p || !p.git || pedidoAbierto() || pcApagada()) return;
+    const g = p.git;
+    const arch = lista(g.archivos).filter((a) => a && a.ruta);
+    const total = num(g.cambios) || arch.length;
+    const archivos = total > arch.length ? ["*"] : arch.filter((a) => !a.sensible).map((a) => a.ruta);
+    const van = total > arch.length ? total - arch.filter((a) => a.sensible).length : archivos.length;
+    const mensaje = $("v-msj").value.trim() || $("v-msj").placeholder;
+    if (!archivos.length || !mensaje) return;
+    const que = `un commit con ${plural(van, "archivo", "archivos")} ("${mensaje}") en la rama ${g.rama}`;
+    if (!(await confirmar(push
+      ? `La PC va a hacer ${que} y lo va a subir a origin. No se puede deshacer desde acá.`
+      : `La PC va a hacer ${que}. Queda en la PC, sin subir.`, push ? `Commit y push a ${g.rama}` : "Hacer el commit"))) return;
+    const pd = { id: null, proyecto: p.id, push: !!push, estado: "enviando", resultado: "" };
+    mostrarPedido(pd);
+    try {
+      pd.id = await fuente.pedirGit({ proyecto: p.id, accion: push ? "commit_push" : "commit", mensaje, archivos, rama: g.rama });
+    } catch (e) {
+      mostrarPedido(Object.assign(pd, { estado: "error", resultado: traducirPedido(e) }));
+      return;
+    }
+    mostrarPedido(Object.assign(pd, { estado: "pendiente" }));
+    $("v-msj").value = "";
+    const hasta = Date.now() + 12 * 60 * 1000;   // la PC deja vencer un pedido a los 10 min
+    while (pedido === pd && Date.now() < hasta) {
+      await new Promise((r) => setTimeout(r, 2500));
+      let fila = null;
+      try { fila = await fuente.estadoPedido(pd.id); } catch (_) { continue; }
+      if (!fila || pedido !== pd) continue;
+      if (fila.estado !== pd.estado) mostrarPedido(Object.assign(pd, { estado: fila.estado, resultado: fila.resultado || "" }));
+      if (["ok", "error", "vencido"].includes(fila.estado)) {
+        toast(fila.estado === "ok" ? "Listo: la PC hizo el commit." : "La PC no pudo hacer el commit.");
+        return;
+      }
+    }
+    if (pedido === pd && pedidoAbierto()) mostrarPedido(Object.assign(pd, { estado: "vencido", resultado: "La PC no contestó. Mirá el tablero en la PC." }));
+  }
+
+  $("proyectos").addEventListener("click", (e) => {
+    if (e.target.closest("a, svg") && !e.target.closest("[data-entrar]")) return;
+    if (String(window.getSelection && window.getSelection())) return;
+    const el = e.target.closest("[data-entrar], [data-proyecto]");
+    if (el) abrirProyecto(el.dataset.entrar || el.dataset.proyecto);
+  });
+  $("proyectos").addEventListener("keydown", (e) => {
+    if ((e.key !== "Enter" && e.key !== " ") || e.target.closest("a, button")) return;
+    const el = e.target.closest("[data-proyecto]");
+    if (!el) return;
+    e.preventDefault();
+    abrirProyecto(el.dataset.proyecto);
+  });
+  $("v-volver").addEventListener("click", () => cerrarProyecto());
+  $("v-commit").addEventListener("click", () => pedirGit(false));
+  $("v-push").addEventListener("click", () => pedirGit(true));
+  window.addEventListener("popstate", desdeEnlace);
+  window.addEventListener("hashchange", desdeEnlace);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && vistaId && !document.querySelector("dialog[open]")) cerrarProyecto();
+  });
 
   // "hace X", el aviso de PC apagada y el indicador en vivo.
   let conectado = false;
@@ -700,6 +953,21 @@
           .select("agente, nombre, origen, estado, tarea, proyecto, rama, actualizado");
         return error ? [] : (data || []);   // sin la tabla, el hub sigue igual
       },
+      // Commit / commit y push: lo deja como pedido; solo los correos de hub_git_permitidos pueden.
+      async pedirGit(p) {
+        const c = await cliente_();
+        const { data, error } = await c.rpc("hub_pedir_git", {
+          p_proyecto: p.proyecto, p_accion: p.accion, p_mensaje: p.mensaje, p_archivos: p.archivos, p_rama: p.rama || "",
+        });
+        if (error) throw error;
+        return data;
+      },
+      async estadoPedido(id) {
+        const c = await cliente_();
+        const { data, error } = await c.from("hub_pedidos").select("estado, resultado, hash").eq("id", id).maybeSingle();
+        if (error) throw error;
+        return data;
+      },
       async escuchar(fn, alAviso) {
         const c = await cliente_();
         if (canal) c.removeChannel(canal);
@@ -718,6 +986,7 @@
     const CLAVE = "mecu-hub-demo";
     const apagada = /[?&]demo=apagada\b/.test(location.search);
     let timer = 0, sesion = null;
+    const pedidosDemo = new Map();
     try { sesion = JSON.parse(sessionStorage.getItem(CLAVE) || "null"); } catch (_) {}
     let avisar = () => {};
     async function json() {
@@ -745,6 +1014,25 @@
         if (!r.ok) return [];
         // Times in the sample are "seconds ago", so the demo always looks current.
         return (await r.json()).map((a) => Object.assign({}, a, { actualizado: new Date(Date.now() - num(a.haceSegundos) * 1000).toISOString() }));
+      },
+      // A pretend PC: takes the request after a moment and answers like the board does.
+      async pedirGit(p) {
+        if (!p.archivos || !p.archivos.length) throw new Error("La lista de archivos no es válida.");
+        const id = pedidosDemo.size + 1;
+        pedidosDemo.set(id, { p, desde: Date.now() });
+        return id;
+      },
+      async estadoPedido(id) {
+        const d = pedidosDemo.get(id);
+        if (!d) return null;
+        const t = Date.now() - d.desde;
+        if (t < 1500) return { estado: "pendiente" };
+        if (t < 3000) return { estado: "en_curso" };
+        const n = d.p.archivos.length;
+        const archivos = n === 1 ? "1 archivo" : `${n} archivos`;
+        return d.p.accion === "commit_push"
+          ? { estado: "ok", hash: "d3m0f1x", resultado: `Commit d3m0f1x subido a origin/${d.p.rama} (${archivos}).` }
+          : { estado: "ok", hash: "d3m0f1x", resultado: `Commit d3m0f1x en ${d.p.rama} con ${archivos}.` };
       },
       async escuchar(fn) {
         conectado = !apagada;
@@ -804,6 +1092,7 @@
     try {
       const ok = await leerYPintar();
       if (!ok) return;
+      desdeEnlace();   // a link to #proyecto=id opens that project
       await fuente.escuchar((fila) => { pintar(fila); }, async () => {
         // A cloud agent reported: re-read only the avisos and repaint with the last board state.
         try { avisos = await fuente.leerAvisos(); if (ultimo) pintar(ultimo); } catch (_) {}
@@ -819,6 +1108,7 @@
   }
 
   function afuera() {
+    cerrarProyecto(true);
     detener();
     ultimo = null;
     correo = "";
