@@ -857,6 +857,93 @@
     if (e.key === "Escape" && vistaId && !document.querySelector("dialog[open]")) cerrarProyecto();
   });
 
+  /* ---------- agregar un proyecto: una carpeta de la lista que publica la PC ---------- */
+
+  // The hub never sends a path: only the key of a folder the PC itself listed.
+  let pedidoAgregar = null;
+  const hojaAgregar = $("hoja-agregar");
+
+  function candidatosHtml() {
+    const cs = lista(datosActuales().candidatos).filter((c) => c && c.clave);
+    if (!cs.length) return `<li class="hub-vacio-ag">La PC no encontró carpetas nuevas. Busca repos de git y proyectos de Unity en las carpetas de raices.txt y en tu perfil, cada 10 minutos.</li>`;
+    return cs.map((c) => {
+      const chips = [];
+      if (c.tipo && TIPOS[c.tipo]) chips.push(`<span class="hub-chip tipo t-${esc(c.tipo)}">${TIPOS[c.tipo].uno}</span>`);
+      if (c.motor) chips.push(`<span class="hub-chip">${esc(c.motor)}</span>`);
+      chips.push(`<span class="hub-chip">${c.git ? "git" : "sin git"}</span>`);
+      return `<li class="hub-candidato"><label><input type="radio" name="candidato" value="${esc(c.clave)}" data-id="${esc(c.id || "")}">
+        <span><span class="n">${esc(c.nombre)}</span><span class="r" title="${esc(c.ruta)}">${esc(c.ruta)}</span></span>
+        <span class="hub-chips">${chips.join("")}</span></label></li>`;
+    }).join("");
+  }
+
+  function estadoAgregar() {
+    const elegido = hojaAgregar.querySelector("input[name=candidato]:checked");
+    const ocupado = !!(pedidoAgregar && ["enviando", "pendiente", "en_curso"].includes(pedidoAgregar.estado));
+    $("ag-ok").disabled = !elegido || ocupado || pcApagada();
+    if (pcApagada() && !ocupado) {
+      $("ag-res").className = "hub-commit-res mal";
+      $("ag-res").textContent = "La PC está apagada: no puede agregar proyectos ahora.";
+    }
+  }
+
+  function abrirAgregar() {
+    if (!ultimo) return;
+    if (!pedidoAgregar || !["enviando", "pendiente", "en_curso"].includes(pedidoAgregar.estado)) {
+      pedidoAgregar = null;
+      $("ag-res").textContent = "";
+      $("ag-res").className = "hub-commit-res";
+      $("ag-nombre").value = "";
+    }
+    $("candidatos").innerHTML = candidatosHtml();
+    estadoAgregar();
+    hojaAgregar.showModal();
+  }
+
+  async function agregar() {
+    const elegido = hojaAgregar.querySelector("input[name=candidato]:checked");
+    if (!elegido || pcApagada()) return;
+    const nombre = $("ag-nombre").value.trim();
+    const pd = { estado: "enviando" };
+    pedidoAgregar = pd;
+    const res = $("ag-res");
+    const ver = (clase, txt) => { res.className = "hub-commit-res " + clase; res.textContent = txt; estadoAgregar(); };
+    ver("espera", "Mandando el pedido…");
+    let id;
+    try {
+      id = await fuente.pedirProyecto(elegido.value, nombre);
+    } catch (e) {
+      pd.estado = "error";
+      ver("mal", traducirPedido(e).replace("commits", "proyectos"));
+      return;
+    }
+    pd.estado = "pendiente";
+    ver("espera", "Pedido enviado. Esperando a que la PC lo tome…");
+    const hasta = Date.now() + 12 * 60 * 1000;
+    while (pedidoAgregar === pd && Date.now() < hasta) {
+      await new Promise((r) => setTimeout(r, 2500));
+      let fila = null;
+      try { fila = await fuente.estadoPedido(id); } catch (_) { continue; }
+      if (!fila || pedidoAgregar !== pd) continue;
+      if (fila.estado === "en_curso" && pd.estado !== "en_curso") { pd.estado = "en_curso"; ver("espera", "La PC está agregando el proyecto…"); }
+      if (["ok", "error", "vencido"].includes(fila.estado)) {
+        pd.estado = fila.estado;
+        ver(fila.estado === "ok" ? "ok" : "mal", fila.resultado || (fila.estado === "ok" ? "Listo." : "No se pudo."));
+        if (fila.estado === "ok") toast("Proyecto agregado. Aparece en unos segundos.");
+        return;
+      }
+    }
+    if (pedidoAgregar === pd && pd.estado !== "ok") { pd.estado = "vencido"; ver("mal", "La PC no contestó. Mirá el tablero en la PC."); }
+  }
+
+  $("b-agregar").addEventListener("click", abrirAgregar);
+  $("ag-ok").addEventListener("click", agregar);
+  $("candidatos").addEventListener("change", (e) => {
+    const r = e.target.closest("input[name=candidato]");
+    if (r && !$("ag-nombre").value.trim()) $("ag-nombre").placeholder = r.dataset.id || "Se toma de la carpeta";
+    estadoAgregar();
+  });
+
   // "hace X", el aviso de PC apagada y el indicador en vivo.
   let conectado = false;
   function reloj() {
@@ -962,6 +1049,12 @@
         if (error) throw error;
         return data;
       },
+      async pedirProyecto(clave, nombre) {
+        const c = await cliente_();
+        const { data, error } = await c.rpc("hub_pedir_proyecto", { p_clave: clave, p_nombre: nombre || "" });
+        if (error) throw error;
+        return data;
+      },
       async estadoPedido(id) {
         const c = await cliente_();
         const { data, error } = await c.from("hub_pedidos").select("estado, resultado, hash").eq("id", id).maybeSingle();
@@ -1022,12 +1115,18 @@
         pedidosDemo.set(id, { p, desde: Date.now() });
         return id;
       },
+      async pedirProyecto(clave, nombre) {
+        const id = pedidosDemo.size + 1;
+        pedidosDemo.set(id, { p: { accion: "agregar", clave, nombre }, desde: Date.now() });
+        return id;
+      },
       async estadoPedido(id) {
         const d = pedidosDemo.get(id);
         if (!d) return null;
         const t = Date.now() - d.desde;
         if (t < 1500) return { estado: "pendiente" };
         if (t < 3000) return { estado: "en_curso" };
+        if (d.p.accion === "agregar") return { estado: "ok", resultado: `Listo: ${d.p.nombre || d.p.clave} está en el tablero.` };
         const n = d.p.archivos.length;
         const archivos = n === 1 ? "1 archivo" : `${n} archivos`;
         return d.p.accion === "commit_push"
