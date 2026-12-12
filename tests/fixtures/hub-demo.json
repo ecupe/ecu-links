@@ -1,5 +1,10 @@
 {
   "actualizado": "2026-12-09T15:42:10",
+  "candidatos": [
+    { "clave": "385f96d407", "nombre": "Rescoldo", "id": "rescoldo", "ruta": "~\\Proyectos\\UNITY\\Rescoldo", "git": true, "tipo": "juego", "motor": "Unity" },
+    { "clave": "05396da7fe", "nombre": "ECU CAPITAL AI", "id": "ecu-capital-ai", "ruta": "~\\Proyectos\\ECU CAPITAL AI", "git": true, "tipo": "herramienta", "motor": "Python" },
+    { "clave": "f8dd6c8c0f", "nombre": "Dead Channel", "id": "dead-channel", "ruta": "~\\Dead Channel", "git": false, "tipo": "juego", "motor": "Unity" }
+  ],
   "intervalo": 8,
   "diarios": 6,
   "unity": true,

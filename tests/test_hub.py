@@ -227,6 +227,26 @@ class HubTests(unittest.TestCase):
         self.assertTrue(page.is_visible("#proyectos"))
         self.assertEqual(page.errors, [])
 
+    def test_add_a_project_from_the_pc_list_in_demo(self):
+        page = self.page(self.context(), self.url + HUB + "?demo")
+        self.login(page)
+        page.wait_for_function("document.body.dataset.view === 'tablero'")
+        page.click("#b-agregar")
+        self.assertTrue(page.is_visible("#hoja-agregar"))
+        self.assertEqual(page.locator(".hub-candidato").count(), 3)
+        self.assertIn("Unity", page.locator(".hub-candidato", has_text="Rescoldo").text_content())
+        self.assertIn("sin git", page.locator(".hub-candidato", has_text="Dead Channel").text_content())
+        self.assertTrue(page.is_disabled("#ag-ok"))                 # nothing chosen yet
+        page.click(".hub-candidato:has-text('Rescoldo') label")
+        self.assertEqual(page.get_attribute("#ag-nombre", "placeholder"), "rescoldo")
+        page.fill("#ag-nombre", "Rescoldo")
+        page.click("#ag-ok")
+        page.wait_for_function("document.getElementById('ag-res').classList.contains('ok')", timeout=15000)
+        self.assertIn("Rescoldo está en el tablero", page.text_content("#ag-res"))
+        page.click("#ag-cerrar")
+        self.assertTrue(page.is_hidden("#hoja-agregar"))
+        self.assertEqual(page.errors, [])
+
     def test_project_view_buttons_off_when_the_pc_is_off(self):
         page = self.page(self.context(), self.url + HUB + "?demo=apagada#proyecto=Wanderbud")
         self.login(page)
@@ -364,6 +384,9 @@ class HubTests(unittest.TestCase):
                 route.fulfill(status=200, headers=cors, content_type="application/json", body=json.dumps(user))
             elif "/auth/v1/logout" in url:
                 route.fulfill(status=204, headers=cors)
+            elif "/rest/v1/rpc/hub_pedir_proyecto" in url:
+                calls.append("rpc-proyecto " + (request.post_data or ""))
+                route.fulfill(status=200, headers=cors, content_type="application/json", body="8")
             elif "/rest/v1/rpc/hub_pedir_git" in url:
                 calls.append("rpc " + (request.post_data or ""))
                 route.fulfill(status=200, headers=cors, content_type="application/json", body="7")
@@ -441,6 +464,20 @@ class HubTests(unittest.TestCase):
         self.assertEqual(rpc[0]["p_archivos"], ["Assets/Scripts/Jugador/Movimiento.cs", "Assets/Scripts/UI/MenuPausa.cs",
                                                  "Assets/Arte/portada.png"])
         self.assertIn("Commit abc1234", page.text_content("#v-res"))
+        self.assertEqual(page.errors, [])
+
+    def test_supabase_add_project_sends_only_the_folder_key(self):
+        fresh = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 20))
+        context, calls = self.supabase_context([{"datos": FIXTURE, "actualizado": fresh}])
+        page = self.page(context, SITE + HUB)
+        self.login(page, "dev@mecu.test", "correcta")
+        page.wait_for_function("document.body.dataset.view === 'tablero'")
+        page.click("#b-agregar")
+        page.click(".hub-candidato:has-text('Dead Channel') label")
+        page.click("#ag-ok")
+        page.wait_for_function("document.getElementById('ag-res').classList.contains('ok')", timeout=15000)
+        rpc = [json.loads(c[len("rpc-proyecto "):]) for c in calls if c.startswith("rpc-proyecto ")]
+        self.assertEqual(rpc, [{"p_clave": "f8dd6c8c0f", "p_nombre": ""}])    # a key, never a path
         self.assertEqual(page.errors, [])
 
     def test_supabase_user_without_access(self):

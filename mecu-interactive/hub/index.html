@@ -117,6 +117,7 @@
         <div class="hub-cab">
           <h2 id="proy-t">Proyectos</h2>
           <div class="hub-seg" id="tipos" role="group" aria-label="Filtrar por tipo"></div>
+          <button class="btn btn-small hub-push hub-agregar" id="b-agregar" type="button">+ Agregar proyecto</button>
         </div>
         <div id="proyectos"></div>
       </section>
@@ -176,6 +177,22 @@
       <div class="hub-commit-botones">
         <button class="btn btn-ghost btn-small" type="submit" value="no">Cancelar</button>
         <button class="btn btn-small hub-push" type="submit" value="si" id="push-ok">Commit y push</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="hub-dialogo hub-dialogo-ancho" id="hoja-agregar" aria-labelledby="agregar-t">
+    <form method="dialog">
+      <h3 id="agregar-t">Agregar proyecto</h3>
+      <p>Carpetas de la PC con git o Unity que todavía no están en el tablero. Elegí una: la PC le arma su nombre, su nota en Obsidian y la firma de commits de los agentes.</p>
+      <ul class="hub-candidatos" id="candidatos"></ul>
+      <label class="hub-ag-nombre" for="ag-nombre">Nombre en el tablero <small>(opcional)</small>
+        <input id="ag-nombre" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Se toma de la carpeta">
+      </label>
+      <p class="hub-commit-res" id="ag-res" aria-live="polite"></p>
+      <div class="hub-commit-botones">
+        <button class="btn btn-ghost btn-small" type="submit" value="cerrar" id="ag-cerrar">Cerrar</button>
+        <button class="btn btn-small hub-push" type="button" id="ag-ok" disabled>Agregar</button>
       </div>
     </form>
   </dialog>
