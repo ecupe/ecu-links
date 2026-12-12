@@ -142,9 +142,43 @@
         <div id="equipo"></div>
       </section>
 
+      <!-- Un proyecto por dentro: se entra desde su tarjeta (#proyecto=id) -->
+      <section class="hub-vista" id="vista" hidden aria-labelledby="v-nombre">
+        <button class="btn btn-ghost btn-small hub-volver" id="v-volver" type="button">← Proyectos</button>
+        <div id="v-cab"></div>
+        <div class="hub-v-grid">
+          <div class="hub-card hub-v-cambios">
+            <div id="v-cambios"></div>
+            <div class="hub-commit" id="v-caja" hidden>
+              <label for="v-msj">Mensaje del commit</label>
+              <textarea id="v-msj" maxlength="2000" rows="2"></textarea>
+              <div class="hub-commit-botones">
+                <span class="hub-commit-aviso" id="v-aviso"></span>
+                <button class="btn btn-ghost btn-small" id="v-commit" type="button">Commit</button>
+                <button class="btn btn-small hub-push" id="v-push" type="button">Commit y push</button>
+              </div>
+              <p class="hub-commit-res" id="v-res" aria-live="polite"></p>
+              <p class="hub-commit-nota">Lo hace la PC: el pedido viaja por Supabase y el tablero lo toma en unos segundos. Los archivos que pueden tener claves nunca se suben.</p>
+            </div>
+          </div>
+          <div class="hub-v-lado" id="v-lado"></div>
+        </div>
+      </section>
+
       <footer class="hub-pie">Los datos salen del tablero local de la PC de Mateo y se publican en Supabase cada pocos segundos. Esta página es privada y no aparece en buscadores.</footer>
     </div>
   </main>
+
+  <dialog class="hub-dialogo" id="hoja-push" aria-labelledby="push-t">
+    <form method="dialog">
+      <h3 id="push-t">¿Commit y push?</h3>
+      <p id="push-txt"></p>
+      <div class="hub-commit-botones">
+        <button class="btn btn-ghost btn-small" type="submit" value="no">Cancelar</button>
+        <button class="btn btn-small hub-push" type="submit" value="si" id="push-ok">Commit y push</button>
+      </div>
+    </form>
+  </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
