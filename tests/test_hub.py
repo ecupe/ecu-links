@@ -236,8 +236,11 @@ class HubTests(unittest.TestCase):
         self.assertEqual(page.locator(".hub-candidato").count(), 3)
         self.assertIn("Unity", page.locator(".hub-candidato", has_text="Rescoldo").text_content())
         self.assertIn("sin git", page.locator(".hub-candidato", has_text="Dead Channel").text_content())
-        self.assertTrue(page.is_disabled("#ag-ok"))                 # nothing chosen yet
+        # Nothing chosen yet: the button says what is missing instead of doing nothing.
+        page.click("#ag-ok")
+        self.assertEqual(page.text_content("#ag-res"), "Elegí una carpeta de la lista.")
         page.click(".hub-candidato:has-text('Rescoldo') label")
+        self.assertEqual(page.text_content("#ag-res"), "")
         self.assertEqual(page.get_attribute("#ag-nombre", "placeholder"), "rescoldo")
         page.fill("#ag-nombre", "Rescoldo")
         page.click("#ag-ok")
@@ -318,6 +321,10 @@ class HubTests(unittest.TestCase):
         for code in ("en", "es", "pt", "fr", "de", "it", "ar"):
             messages = json.loads((ROOT / "locales" / f"{code}.json").read_text(encoding="utf-8-sig"))["messages"]
             self.assertTrue(messages.get("studio.devAccess"), code)
+        # The hub's own files carry a version, so a new page never runs a cached old hub.js.
+        hub_html = (ROOT / HUB / "index.html").read_text(encoding="utf-8")
+        for asset in ("assets/css/hub.css?v=", "assets/js/hub-config.js?v=", "assets/js/hub.js?v="):
+            self.assertIn(asset, hub_html)
         config = (ROOT / "assets" / "js" / "hub-config.js").read_text(encoding="utf-8")
         self.assertNotIn("service_role", config.split("NUNCA")[0])   # only the warning mentions it
         # Only a public key may ever be here: never a secret key or a service_role JWT.

@@ -880,7 +880,9 @@
   function estadoAgregar() {
     const elegido = hojaAgregar.querySelector("input[name=candidato]:checked");
     const ocupado = !!(pedidoAgregar && ["enviando", "pendiente", "en_curso"].includes(pedidoAgregar.estado));
-    $("ag-ok").disabled = !elegido || ocupado || pcApagada();
+    // Only off while a request runs or the PC is off: without a choice, a click says what is missing.
+    $("ag-ok").disabled = ocupado || pcApagada();
+    if (elegido && !ocupado && $("ag-res").classList.contains("falta")) { $("ag-res").textContent = ""; $("ag-res").className = "hub-commit-res"; }
     if (pcApagada() && !ocupado) {
       $("ag-res").className = "hub-commit-res mal";
       $("ag-res").textContent = "La PC está apagada: no puede agregar proyectos ahora.";
@@ -902,7 +904,12 @@
 
   async function agregar() {
     const elegido = hojaAgregar.querySelector("input[name=candidato]:checked");
-    if (!elegido || pcApagada()) return;
+    if (pcApagada()) return;
+    if (!elegido) {
+      $("ag-res").className = "hub-commit-res mal falta";
+      $("ag-res").textContent = lista(datosActuales().candidatos).length ? "Elegí una carpeta de la lista." : "No hay carpetas para agregar.";
+      return;
+    }
     const nombre = $("ag-nombre").value.trim();
     const pd = { estado: "enviando" };
     pedidoAgregar = pd;
