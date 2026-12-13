@@ -263,9 +263,30 @@
     return n > 0 ? `${base}${base ? " · " : ""}${plural(n, "sesión", "sesiones")}` : base;
   }
 
+  // Model and effort of an agent: from its live session, its API report or its vault note.
+  const EFFORT = { minimal: "mínimo", low: "bajo", medium: "medio", high: "alto", xhigh: "muy alto", max: "máximo" };
+  function effortDe(f) { const e = String(f.effort || "").toLowerCase(); return e ? EFFORT[e] || e : ""; }
+  function modeloTexto(f) {
+    const m = String(f.modelo || "");
+    const e = effortDe(f);
+    return [m, e ? `effort ${e}` : ""].filter(Boolean).join(" · ");
+  }
+  // The role without repeating a model it already names (background jobs say "Segundo plano · Opus 5.5").
+  function rolSinModelo(f) {
+    const r = rolDe(f);
+    const m = String(f.modelo || "");
+    return m && r.includes(m) ? r.replace(` · ${m}`, "").replace(m, "").trim() : r;
+  }
+  function modeloChip(f) {
+    const t = modeloTexto(f);
+    return t ? `<span class="hub-chip modelo" title="Modelo y effort con los que trabaja">${esc(t)}</span>` : "";
+  }
+
   function tarjetaAgente(f) {
     const c = claseDe(f);
     const chips = [];
+    const mc = modeloChip(f);
+    if (mc) chips.push(mc);
     // Sessions the dashboard found on its own (any AI tool, in any folder) say what and where.
     if (f.origen) chips.push(`<span class="hub-chip origen">${esc(f.origen)}</span>`);
     if (f.proyecto) chips.push(`<span class="hub-chip">${esc(np(f.proyecto))}</span>`);
@@ -281,7 +302,7 @@
     return `<article class="hub-agente c-${c}">
       <div class="hub-estado"><i class="hub-punto"></i>${esc(NOMBRE[c])}<span>${esc(f.hace || "")}</span></div>
       <h3>${esc(f.nombre || f.id)}</h3>
-      <p class="hub-rol">${esc(rolDe(f))}</p>
+      <p class="hub-rol">${esc(rolSinModelo(f))}</p>
       ${f.tarea ? `<p class="hub-tarea">${esc(f.tarea)}</p>` : ""}
       ${chips.length ? `<div class="hub-chips">${chips.join("")}</div>` : ""}
       ${commit}
@@ -564,7 +585,7 @@
         h += `<div class="hub-fila c-${c}${f.sub ? " sub" : ""}">
           <i class="hub-punto"></i>
           <span class="nombre">${esc(f.nombre || f.id)}</span>
-          <span class="rol">${esc(rolDe(f))}</span>
+          <span class="rol">${esc(rolSinModelo(f))}${modeloTexto(f) ? `<small class="hub-modelo">${esc(modeloTexto(f))}</small>` : ""}</span>
           <span class="tarea">${f.rama ? `<span class="hub-chip rama">${esc(f.rama)}</span>` : ""}${esc(f.tarea || (f.carpeta ? `${NOMBRE[c]} en ${f.carpeta}` : NOMBRE[c]))}</span>
           <span class="costo">${num(f.costoHoy) ? esc(dinero(f.costoHoy)) : ""}</span>
           <span class="hace">${esc(f.hace || "")}</span>
@@ -753,7 +774,7 @@
     if (p.gasto7d != null) chips.push(`<span class="hub-chip">${esc(dinero(p.gasto7d))} en 7 días</span>`);
     const activos = filas.filter((f) => f.proyecto === p.id && ["trabajando", "bloqueado", "colgado", "termino"].includes(claseDe(f)));
     const cab = `<div class="hub-v-titulo"><h2 id="v-nombre">${esc(p.nombre || p.id)}</h2><div class="hub-chips">${chips.join("")}</div></div>
-      <p class="hub-p-estado">${activos.length ? activos.map((f) => `<span class="c-${claseDe(f)}"><i class="hub-punto"></i>${esc(f.nombre)} · ${esc(NOMBRE[claseDe(f)].toLowerCase())}</span>`).join("") : `<span class="hub-muted">Sin agentes trabajando acá</span>`}</p>`;
+      <p class="hub-p-estado">${activos.length ? activos.map((f) => `<span class="c-${claseDe(f)}"><i class="hub-punto"></i>${esc(f.nombre)} · ${esc(NOMBRE[claseDe(f)].toLowerCase())}${modeloTexto(f) ? ` <small class="hub-modelo">${esc(modeloTexto(f))}</small>` : ""}</span>`).join("") : `<span class="hub-muted">Sin agentes trabajando acá</span>`}</p>`;
     // Solo se reescribe lo que cambió: así no se pierde la posición de la lista.
     const poner = (el, html) => { if (el._html !== html) { el.innerHTML = html; el._html = html; } };
     poner($("v-cab"), cab);
