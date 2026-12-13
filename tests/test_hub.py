@@ -180,6 +180,20 @@ class HubTests(unittest.TestCase):
         page.reload()
         page.wait_for_function("document.body.dataset.view === 'login'")
 
+    def test_model_and_effort_of_each_agent(self):
+        page = self.page(self.context(), self.url + HUB + "?demo")
+        self.login(page)
+        page.wait_for_function("document.body.dataset.view === 'tablero'")
+        lider = page.locator(".hub-agente", has_text="Rediseña el sitio estilo Apple")
+        self.assertEqual(lider.locator(".hub-chip.modelo").text_content(), "Opus 5.5 · effort alto")
+        codex = page.locator(".hub-agente", has_text="Ajusta la cámara")
+        self.assertEqual(codex.locator(".hub-chip.modelo").text_content(), "GPT-6.1 Sol · effort muy alto")
+        # In the team list, under the role; agents without one show nothing.
+        fila = page.locator(".hub-fila", has_text="Líder técnico")
+        self.assertEqual(fila.locator(".hub-modelo").text_content(), "Opus 5.5 · effort alto")
+        self.assertEqual(page.locator(".hub-fila", has_text="Grok nube").locator(".hub-modelo").count(), 0)
+        self.assertEqual(page.errors, [])
+
     def test_project_view_and_commit_request_in_demo(self):
         page = self.page(self.context(), self.url + HUB + "?demo")
         self.login(page)

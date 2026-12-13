@@ -277,6 +277,12 @@
   .hub-v-grid{grid-template-columns:1fr}
 }
 
+/* Model and effort of each agent */
+.hub-chip.modelo{color:var(--ink);background:color-mix(in srgb,var(--accent) 20%,transparent)}
+.hub-modelo{display:block;margin-top:2px;color:var(--accent-ink);font:600 12px/1.25 var(--body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hub-p-estado .hub-modelo{display:inline;margin:0 0 0 4px}
+.hub-fila .rol{line-height:1.25}
+
 /* Add a project: the PC's list of folders that are not projects yet */
 .hub-agregar{margin-inline-start:auto;align-self:center}
 .hub-dialogo-ancho{width:min(620px,calc(100vw - 32px))}
