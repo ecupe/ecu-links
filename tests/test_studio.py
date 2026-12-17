@@ -289,7 +289,8 @@ class StudioBrowserTests(unittest.TestCase):
         hrefs = page.locator("#main-nav .nav-link").evaluate_all("l => l.map(a => a.getAttribute('href'))")
         for anchor in ("#games", "#about", "#updates", "#instagram"):
             self.assertIn(anchor, hrefs)
-        self.assertEqual(page.locator(".game-card").first.get_attribute("href"), "games/wanderbud/")
+        self.assertEqual(page.locator(".game-card").evaluate_all("l => l.map(a => a.getAttribute('href'))"),
+                         ["games/tiendita-simulator/", "games/wanderbud/"])
         self.assertGreaterEqual(page.locator(".update").count(), 1)
         self.assertEqual(page.locator(".update [data-video]").count(), 1)
         self.assertEqual(page.locator(".update a[href*='instagram.com']").count(), 1)
@@ -333,7 +334,7 @@ class StudioBrowserTests(unittest.TestCase):
             self.assertEqual(out.evaluate_all("l => l.map(a => a.getAttribute('aria-current'))"),
                              [None] * out.count())
         sitemap = (ROOT / "sitemap.xml").read_text(encoding="utf-8")
-        self.assertEqual(len(re.findall(r"<loc>", sitemap)), 3)
+        self.assertEqual(len(re.findall(r"<loc>", sitemap)), 4)   # home, studio and its two games
 
     def test_personal_instagram_markup(self):
         page, _ = self.open(HOME)

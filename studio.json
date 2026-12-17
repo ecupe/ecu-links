@@ -8,6 +8,75 @@
   },
   "games": [
     {
+      "slug": "tiendita-simulator",
+      "title": "Tiendita Simulator",
+      "status": "announced",
+      "cover": "images/games/tiendita/cover.jpg",
+      "genre": "Simulation · Management",
+      "platforms": [
+        "PC (Steam)"
+      ],
+      "trailer": "",
+      "gallery": [
+        {
+          "src": "images/games/tiendita/01_ventanilla_luchito.jpg",
+          "thumb": "images/games/tiendita/01_ventanilla_luchito-thumb.jpg",
+          "caption": "Luchito en la ventanilla"
+        },
+        {
+          "src": "images/games/tiendita/02_fachada_atardecer.jpg",
+          "thumb": "images/games/tiendita/02_fachada_atardecer-thumb.jpg",
+          "caption": "La fachada al atardecer"
+        },
+        {
+          "src": "images/games/tiendita/03_tienda.jpg",
+          "thumb": "images/games/tiendita/03_tienda-thumb.jpg",
+          "caption": "La tienda arreglada"
+        },
+        {
+          "src": "images/games/tiendita/04_refri_perchas.jpg",
+          "thumb": "images/games/tiendita/04_refri_perchas-thumb.jpg",
+          "caption": "La refri y las perchas"
+        },
+        {
+          "src": "images/games/tiendita/05_calle_atardecer.jpg",
+          "thumb": "images/games/tiendita/05_calle_atardecer-thumb.jpg",
+          "caption": "La calle, de cerca"
+        },
+        {
+          "src": "images/games/tiendita/06_antes.jpg",
+          "thumb": "images/games/tiendita/06_antes-thumb.jpg",
+          "caption": "La tienda como la recibes"
+        },
+        {
+          "src": "images/games/tiendita/07_bodega.jpg",
+          "thumb": "images/games/tiendita/07_bodega-thumb.jpg",
+          "caption": "La bodega"
+        },
+        {
+          "src": "images/games/tiendita/08_noche.jpg",
+          "thumb": "images/games/tiendita/08_noche-thumb.jpg",
+          "caption": "De noche"
+        },
+        {
+          "src": "images/games/tiendita/09_ventanilla_beatriz.jpg",
+          "thumb": "images/games/tiendita/09_ventanilla_beatriz-thumb.jpg",
+          "caption": "Doña Beatriz"
+        },
+        {
+          "src": "images/games/tiendita/10_casa.jpg",
+          "thumb": "images/games/tiendita/10_casa-thumb.jpg",
+          "caption": "La casa"
+        }
+      ],
+      "links": [
+        {
+          "label": "Instagram",
+          "url": "https://www.instagram.com/mecuinteractive/"
+        }
+      ]
+    },
+    {
       "slug": "wanderbud",
       "title": "Wanderbud",
       "status": "dev",
@@ -20,6 +89,15 @@
     }
   ],
   "updates": [
+    {
+      "key": "tiendita-anuncio",
+      "date": "2026-12-16",
+      "tag": "announcement",
+      "game": "tiendita-simulator",
+      "image": "images/games/tiendita/02_fachada_atardecer.jpg",
+      "video": "",
+      "link": ""
+    },
     {
       "key": "intro",
       "date": "2026-11-14",
