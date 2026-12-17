@@ -311,6 +311,11 @@ class StudioBrowserTests(unittest.TestCase):
             self.assertIn(self.url + STUDIO + "#" + anchor,
                           page.locator("#main-nav .nav-link").evaluate_all("l => l.map(a => a.href)"))
         self.assertEqual(page.locator(".game-gallery .empty-note").count(), 0)
+        # Opened straight from a link (the studio film never seen): nothing may hold the page still.
+        self.assertFalse(page.evaluate("document.documentElement.classList.contains('intro-pending')"))
+        self.assertNotEqual(page.evaluate("getComputedStyle(document.documentElement).overflowY"), "hidden")
+        page.mouse.wheel(0, 900)
+        page.wait_for_function("window.scrollY > 0")
         self.assertEqual(page.locator(".shot").count(), 10)
         self.assertEqual(page.locator("a.footer-link", has_text="Mateo Amendano").evaluate("a => a.href"), self.url)
         self.assertEqual(page.locator("a.brand, .brand").first.evaluate("a => a.href"), self.url + STUDIO)

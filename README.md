@@ -97,7 +97,7 @@ database decides who may read it.
   ```sh
   curl -X POST https://stfnuxstpqvfdratkqtd.supabase.co/rest/v1/rpc/hub_avisar \
     -H "apikey: sb_publishable_6wyBxbPegbdd49J2HRk2Ww_JTiJwHZD" -H "Content-Type: application/json" \
-    -d '{"p_token":"mecu_…","p_estado":"trabajando","p_tarea":"What it is doing","p_proyecto":"Wanderbud"}'
+    -d '{"p_token":"mecu_…","p_estado":"trabajando","p_tarea":"What it is doing","p_proyecto":"Tiendita"}'
   ```
 
   ```python

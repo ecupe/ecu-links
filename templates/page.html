@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-brand="__BRAND__" data-root="__ROOT__">
+<html lang="en" data-brand="__BRAND__" data-root="__ROOT__"__INTRO__>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -27,10 +27,11 @@
       document.documentElement.classList.add("lite");
     }
     document.documentElement.classList.add("skip-intro");
-    // The studio intro film plays once per visit (see assets/js/studio.js).
+    // The studio intro film plays once per visit (see assets/js/studio.js), and only on the page that has it
+    // (data-intro): anywhere else the scroll lock it needs would never be lifted.
     var seenFilm = false;
     try { seenFilm = sessionStorage.getItem("mecu-intro") === "1"; } catch (_) {}
-    if (document.documentElement.dataset.brand === "mecu" && !seenFilm && !location.hash && !(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) {
+    if (document.documentElement.hasAttribute("data-intro") && !seenFilm && !location.hash && !(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) {
       document.documentElement.classList.add("intro-pending");
     }
   </script>

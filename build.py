@@ -378,7 +378,7 @@ def fill(template, replacements, target):
 
 
 def subpage(target, *, brand, title, description, nav, main, footer, i18n, locales, order,
-            title_key="", description_key="", og_image="images/og-card.jpg", extra_css=(), extra_js=(), data=""):
+            title_key="", description_key="", og_image="images/og-card.jpg", extra_css=(), extra_js=(), data="", intro=False):
     """Write one sub-page. `target` is its folder ("mecu-interactive", "projects/ecu-links", ...)."""
     depth = target.strip("/").count("/") + 1
     root = "../" * depth
@@ -423,6 +423,7 @@ def subpage(target, *, brand, title, description, nav, main, footer, i18n, local
         "__CANONICAL__": escape(base + target.strip("/") + "/"),
         "__THEME_COLOR__": "#000000" if brand == "mecu" else "#0a0a0b",
         "__BRAND__": brand,
+        "__INTRO__": " data-intro" if intro else "",
         "__ROOT__": root,
         "__NAME__": escape(SITE["name"]),
     }, f"{target.strip('/')}/index.html")
@@ -655,7 +656,7 @@ def studio_home(locales, order):
         i18n=i18n_block(locales, order, keep=STUDIO_KEYS + ("gate.skip",)), locales=locales, order=order,
         og_image="images/mecu/og-card.jpg", extra_css=("studio.css", "instagram.css", "media.css"),
         extra_js=("media.js", "instagram.js", "studio.js"),
-        data=data)
+        data=data, intro=bool(intro_layer))
 
 
 def game_page(game, locales, order):

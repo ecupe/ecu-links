@@ -125,11 +125,11 @@ class HubTests(unittest.TestCase):
         grupos = page.eval_on_selector_all(".hub-grupo-tipo", "els => els.map(e => e.dataset.grupo)")
         self.assertEqual(grupos, ["juego", "web", "plugin", "herramienta"])
         juegos = page.eval_on_selector_all("[data-grupo=juego] .hub-proyecto", "els => els.map(e => e.dataset.proyecto)")
-        self.assertEqual(juegos, ["Wanderbud", "ARI3D"])      # ARI3D: no "tipo", but it has game diaries
+        self.assertEqual(juegos, ["Tiendita", "ARI3D"])      # ARI3D: no "tipo", but it has game diaries
         self.assertEqual(page.eval_on_selector_all("[data-grupo=web] .hub-proyecto", "els => els.map(e => e.dataset.proyecto)"),
                          ["ecu-links"])
         self.assertIn("·?", page.locator(".hub-proyecto[data-proyecto=ARI3D] .hub-chip.tipo").text_content())
-        self.assertNotIn("·?", page.locator(".hub-proyecto[data-proyecto=Wanderbud] .hub-chip.tipo").text_content())
+        self.assertNotIn("·?", page.locator(".hub-proyecto[data-proyecto=Tiendita] .hub-chip.tipo").text_content())
         # {value: [...]} arrays from PowerShell 5.1 are read like plain arrays.
         ari = page.locator(".hub-proyecto[data-proyecto=ARI3D]")
         self.assertEqual(ari.locator(".hub-git li").count(), 2)          # one agent branch + one commit
@@ -147,7 +147,7 @@ class HubTests(unittest.TestCase):
         self.assertIn("58", page.text_content("#obsidian .hub-obs-cifras"))
         self.assertEqual(page.locator("#obsidian .hub-obs-recientes li").count(), 2)
         self.assertTrue(page.locator("#obsidian a.hub-obs-abrir").get_attribute("href").startswith("obsidian://"))
-        wander = page.locator(".hub-proyecto[data-proyecto=Wanderbud]")
+        wander = page.locator(".hub-proyecto[data-proyecto=Tiendita]")
         self.assertIn("9 notas · 8 enlaces", wander.locator(".hub-notas h4").text_content())
         self.assertEqual(wander.locator(".hub-mapa circle").count(), 8)
         self.assertEqual(wander.locator(".hub-mapa line").count(), 8)
@@ -198,12 +198,12 @@ class HubTests(unittest.TestCase):
         page = self.page(self.context(), self.url + HUB + "?demo")
         self.login(page)
         page.wait_for_function("document.body.dataset.view === 'tablero'")
-        page.click(".hub-proyecto[data-proyecto=Wanderbud] [data-entrar]")
+        page.click(".hub-proyecto[data-proyecto=Tiendita] [data-entrar]")
         self.assertTrue(page.evaluate("document.body.classList.contains('hub-en-proyecto')"))
-        self.assertTrue(page.evaluate("location.hash === '#proyecto=Wanderbud'"))
+        self.assertTrue(page.evaluate("location.hash === '#proyecto=Tiendita'"))
         self.assertTrue(page.is_hidden("#proyectos"))
         self.assertTrue(page.is_visible("#vista"))
-        self.assertEqual(page.text_content("#v-nombre"), "Wanderbud")
+        self.assertEqual(page.text_content("#v-nombre"), "Tiendita")
         # Every uncommitted file with its lines; the .env is listed but never goes.
         self.assertEqual(page.locator(".hub-archivo").count(), 4)
         self.assertEqual(page.locator(".hub-archivo.sensible").count(), 1)
@@ -265,7 +265,7 @@ class HubTests(unittest.TestCase):
         self.assertEqual(page.errors, [])
 
     def test_project_view_buttons_off_when_the_pc_is_off(self):
-        page = self.page(self.context(), self.url + HUB + "?demo=apagada#proyecto=Wanderbud")
+        page = self.page(self.context(), self.url + HUB + "?demo=apagada#proyecto=Tiendita")
         self.login(page)
         page.wait_for_function("document.body.classList.contains('hub-en-proyecto')")
         self.assertTrue(page.is_disabled("#v-commit"))
@@ -277,7 +277,7 @@ class HubTests(unittest.TestCase):
         cases = {
             json.dumps({"id": "x", "tipo": "Plugin"}): "plugin",
             json.dumps({"id": "x", "tipo": "game"}): "juego",
-            json.dumps({"id": "Wanderbud", "unity": True}): "juego",
+            json.dumps({"id": "Tiendita", "unity": True}): "juego",
             json.dumps({"id": "ecu-links", "git": {"remoto": "https://github.com/ecupe/ecu-links"}}): "web",
             json.dumps({"id": "mateoamendano.com"}): "web",
             json.dumps({"id": "blender-addon"}): "plugin",
@@ -468,7 +468,7 @@ class HubTests(unittest.TestCase):
     def test_supabase_commit_request_goes_through_the_rpc(self):
         fresh = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 20))
         context, calls = self.supabase_context([{"datos": FIXTURE, "actualizado": fresh}])
-        page = self.page(context, SITE + HUB + "#proyecto=Wanderbud")
+        page = self.page(context, SITE + HUB + "#proyecto=Tiendita")
         self.login(page, "dev@mecu.test", "correcta")
         page.wait_for_function("document.body.classList.contains('hub-en-proyecto')")
         page.fill("#v-msj", "Desde el hub")
@@ -477,7 +477,7 @@ class HubTests(unittest.TestCase):
         page.wait_for_function("document.getElementById('v-res').classList.contains('ok')", timeout=15000)
         rpc = [json.loads(c[4:]) for c in calls if c.startswith("rpc ")]
         self.assertEqual(len(rpc), 1)
-        self.assertEqual(rpc[0]["p_proyecto"], "Wanderbud")
+        self.assertEqual(rpc[0]["p_proyecto"], "Tiendita")
         self.assertEqual(rpc[0]["p_accion"], "commit")
         self.assertEqual(rpc[0]["p_mensaje"], "Desde el hub")
         self.assertEqual(rpc[0]["p_rama"], "main")
