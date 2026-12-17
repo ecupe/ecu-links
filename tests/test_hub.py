@@ -322,7 +322,7 @@ class HubTests(unittest.TestCase):
 
     def test_hub_stays_out_of_the_sitemap_and_studio_links_to_it(self):
         self.assertNotIn("/hub/", (ROOT / "sitemap.xml").read_text(encoding="utf-8"))
-        for path, hub in (("mecu-interactive/index.html", "hub/"), ("mecu-interactive/games/wanderbud/index.html", "../../hub/")):
+        for path, hub in (("mecu-interactive/index.html", "hub/"), ("mecu-interactive/games/tiendita-simulator/index.html", "../../hub/")):
             html = (ROOT / path).read_text(encoding="utf-8")
             self.assertIn('class="dev-access"', html)
             self.assertIn('rel="nofollow"', html)

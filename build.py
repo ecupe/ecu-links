@@ -674,7 +674,7 @@ def game_page(game, locales, order):
              + (fact("studio.game.facts.genre", escape(game["genre"])) if game.get("genre") else ""))
     shots = "".join(
         f'<a class="shot" href="{root}{escape(shot["src"])}" data-lightbox="{escape(game["slug"])}"'
-        + (f' data-caption="{escape(shot["caption"])}"' if shot.get("caption") else "")
+        + (f' data-caption="{escape(shot["caption"])}" aria-label="{escape(shot["caption"])}"' if shot.get("caption") else "")
         + f'><img src="{root}{escape(shot.get("thumb") or shot["src"])}" alt="{escape(shot.get("caption", ""))}" loading="lazy"></a>'
         for shot in game.get("gallery", []))
     gallery = (

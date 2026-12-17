@@ -24,7 +24,7 @@ from test_i18n import LANGUAGES, QuietRangeHandler
 
 HOME = ""
 STUDIO = "mecu-interactive/"
-GAME = "mecu-interactive/games/wanderbud/"
+GAME = "mecu-interactive/games/tiendita-simulator/"
 PAGES = (HOME, STUDIO, GAME)
 WIDTHS = (300, 320, 375, 768, 1280)
 REEL = "https://www.instagram.com/reel/Dfty3cTs7NK/"
@@ -167,7 +167,7 @@ class StudioBrowserTests(unittest.TestCase):
                         self.assertNotEqual(page.locator(pairs[0][0]).text_content(),
                                             self.english(path, pairs[0][0]))
                     self.assertEqual(page.locator("h1").text_content().strip(),
-                                     "MECU Interactive" if path == STUDIO else "Wanderbud")
+                                     "MECU Interactive" if path == STUDIO else "Tiendita Simulator")
 
     def english(self, path, selector):
         if not hasattr(self, "_english"):
@@ -290,7 +290,7 @@ class StudioBrowserTests(unittest.TestCase):
         for anchor in ("#games", "#about", "#updates", "#instagram"):
             self.assertIn(anchor, hrefs)
         self.assertEqual(page.locator(".game-card").evaluate_all("l => l.map(a => a.getAttribute('href'))"),
-                         ["games/tiendita-simulator/", "games/wanderbud/"])
+                         ["games/tiendita-simulator/"])
         self.assertGreaterEqual(page.locator(".update").count(), 1)
         self.assertEqual(page.locator(".update [data-video]").count(), 1)
         self.assertEqual(page.locator(".update a[href*='instagram.com']").count(), 1)
@@ -304,13 +304,14 @@ class StudioBrowserTests(unittest.TestCase):
 
     def test_game_page(self):
         page, _ = self.open(GAME)
-        self.assertEqual(page.locator("h1").text_content().strip(), "Wanderbud")
+        self.assertEqual(page.locator("h1").text_content().strip(), "Tiendita Simulator")
         self.assertTrue(page.locator(".status").first.is_visible())
         self.assertEqual(page.locator(".back-link").evaluate("a => a.href"), self.url + STUDIO + "#games")
         for anchor in ("games", "about", "updates", "instagram"):
             self.assertIn(self.url + STUDIO + "#" + anchor,
                           page.locator("#main-nav .nav-link").evaluate_all("l => l.map(a => a.href)"))
-        self.assertTrue(page.locator(".empty-note").is_visible())
+        self.assertEqual(page.locator(".game-gallery .empty-note").count(), 0)
+        self.assertEqual(page.locator(".shot").count(), 10)
         self.assertEqual(page.locator("a.footer-link", has_text="Mateo Amendano").evaluate("a => a.href"), self.url)
         self.assertEqual(page.locator("a.brand, .brand").first.evaluate("a => a.href"), self.url + STUDIO)
 
@@ -334,7 +335,7 @@ class StudioBrowserTests(unittest.TestCase):
             self.assertEqual(out.evaluate_all("l => l.map(a => a.getAttribute('aria-current'))"),
                              [None] * out.count())
         sitemap = (ROOT / "sitemap.xml").read_text(encoding="utf-8")
-        self.assertEqual(len(re.findall(r"<loc>", sitemap)), 4)   # home, studio and its two games
+        self.assertEqual(len(re.findall(r"<loc>", sitemap)), 3)   # home, studio and its game
 
     def test_personal_instagram_markup(self):
         page, _ = self.open(HOME)
@@ -375,7 +376,7 @@ class StudioBrowserTests(unittest.TestCase):
     # Brand-name hygiene ---------------------------------------------------------------
     def test_retired_names_are_gone_everywhere(self):
         files = [ROOT / "index.html", ROOT / "mecu-interactive" / "index.html",
-                 ROOT / "mecu-interactive" / "games" / "wanderbud" / "index.html",
+                 ROOT / "mecu-interactive" / "games" / "tiendita-simulator" / "index.html",
                  ROOT / "sitemap.xml", ROOT / "site.json", ROOT / "studio.json"]
         files += sorted((ROOT / "locales").glob("*.json")) + sorted((ROOT / "data").rglob("*.json"))
         for file in files:
